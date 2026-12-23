@@ -1,0 +1,12 @@
+spring:
+  flyway:
+    locations: classpath:db/migration,classpath:db/seed
+  cloud:
+    aws:
+      secretsmanager:
+        enabled: false
+
+ssns:
+  admin:
+    # SHA-256 of the public local/test admin key 'ssns_admin_local_key'. Never reuse in dev/prod.
+    api-key-sha256: 24d7e7aef1324e7b89b1e90f6ca7d0486b7b2314d1e9f587d5ac0dff55b483ac

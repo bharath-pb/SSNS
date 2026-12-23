@@ -1,0 +1,42 @@
+spring:
+  application:
+    name: ssns
+  datasource:
+    url: ${SSNS_DB_URL}
+    username: ${SSNS_DB_USERNAME}
+    password: ${SSNS_DB_PASSWORD}
+  flyway:
+    locations: classpath:db/migration
+  servlet:
+    multipart:
+      max-file-size: 6MB
+      max-request-size: 6MB
+
+ssns:
+  upload:
+    max-file-size: 5MB
+    max-rows: 10000
+    allowed-extensions: [csv]
+    allowed-content-types: [text/csv, application/vnd.ms-excel, application/octet-stream]
+    required-columns: [supplier_code, asn_number, po_number, po_line, item_code, quantity, ship_date, expected_delivery_date, carrier]
+  admin:
+    # SHA-256 (lowercase hex) of the admin/onboarding key - never the key itself.
+    # Blank = admin API disabled (fail closed). In dev/prod it comes from Secrets Manager (ssns/<env>/admin).
+    api-key-sha256: ${SSNS_ADMIN_API_KEY_SHA256:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # Only these are exposed. 'env' and 'configprops' are intentionally
+        # left out so secrets never leak through Actuator.
+        include: health,info,metrics,prometheus
+
+---
+# Secrets Manager import only applies to real deployments (dev/prod), never
+# to local dev or tests, which use .env / Testcontainers instead.
+spring:
+  config:
+    activate:
+      on-profile: dev,prod
+    import: optional:aws-secretsmanager:ssns/${SSNS_ENV:local}/db;ssns/${SSNS_ENV:local}/admin

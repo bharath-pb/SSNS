@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SSNS – System Design</title>
+<style>
+  :root{
+    --bg:#0f172a; --panel:#1e293b; --panel2:#273449; --text:#e2e8f0; --muted:#94a3b8;
+    --accent:#38bdf8; --accent2:#a78bfa; --ok:#22c55e; --bad:#ef4444; --warn:#f59e0b; --border:#334155;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:var(--bg);color:var(--text);font-family:"Segoe UI",Roboto,Arial,sans-serif;overflow:hidden}
+  .slide{position:absolute;inset:0;padding:48px 64px 70px;display:none;flex-direction:column;animation:fade .35s ease}
+  .slide.active{display:flex}
+  @keyframes fade{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:none}}
+  h1{font-size:52px;line-height:1.1}
+  h2{font-size:32px;margin-bottom:6px;color:var(--accent)}
+  h3{font-size:18px;margin:10px 0 8px;color:var(--accent2)}
+  .sub{color:var(--muted);font-size:16px;margin-bottom:20px}
+  p,li{font-size:17px;line-height:1.55}
+  ul{padding-left:22px} li{margin:4px 0}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:22px;flex:1;min-height:0}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:18px 20px;overflow:auto}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{padding:6px 9px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+  th{background:var(--panel2);color:var(--accent);font-weight:600;position:sticky;top:0}
+  tr:hover td{background:#1b2638}
+  code,pre{font-family:Consolas,"Cascadia Code",monospace}
+  code{background:#0b1220;padding:1px 6px;border-radius:4px;color:#7dd3fc;font-size:.92em}
+  pre{background:#0b1220;border:1px solid var(--border);border-radius:10px;padding:14px;font-size:13px;line-height:1.45;overflow:auto;color:#cbd5e1}
+  .ok{color:var(--ok);font-weight:600} .bad{color:var(--bad);font-weight:600} .warn{color:var(--warn)}
+  .tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;margin-right:4px}
+  .t-m1{background:#064e3b;color:#6ee7b7} .t-m2{background:#3b2f0b;color:#fcd34d}
+  .title-slide{justify-content:center;background:radial-gradient(circle at 20% 20%,#1e3a8a55,transparent 50%),radial-gradient(circle at 80% 80%,#6d28d955,transparent 50%)}
+  .title-slide .meta{margin-top:30px;color:var(--muted);font-size:18px}
+  .big-stats{display:flex;gap:20px;margin:14px 0}
+  .stat{flex:1;background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:18px;text-align:center}
+  .stat .n{font-size:46px;font-weight:700} .stat .l{color:var(--muted);font-size:14px}
+  /* flow diagram */
+  .flow{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0}
+  .node{background:var(--panel2);border:1px solid var(--accent);border-radius:10px;padding:10px 14px;font-size:14px;text-align:center;min-width:120px}
+  .node small{display:block;color:var(--muted);font-size:11.5px}
+  .node.db{border-color:var(--ok);border-radius:18px}
+  .node.m2{border-style:dashed;border-color:var(--warn);opacity:.85}
+  .arrow{color:var(--muted);font-size:22px}
+  .seq{display:flex;flex-direction:column;gap:6px}
+  .step{display:flex;gap:12px;align-items:flex-start;background:var(--panel);border-left:4px solid var(--accent);padding:8px 12px;border-radius:6px;font-size:15px}
+  .step .num{background:var(--accent);color:#0f172a;border-radius:50%;width:24px;height:24px;flex:none;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px}
+  .step.err{border-left-color:var(--bad)}
+  .states{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;margin-top:20px}
+  .state{padding:12px 18px;border-radius:30px;border:2px solid var(--accent2);font-weight:600}
+  .diagram{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;margin-top:6px}
+  .diagram svg{max-width:100%;max-height:100%}
+  /* nav */
+  .footer{position:fixed;bottom:0;left:0;right:0;height:46px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;background:#0b1220cc;border-top:1px solid var(--border);font-size:13px;color:var(--muted);z-index:5}
+  .footer button{background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 14px;cursor:pointer;font-size:14px}
+  .footer button:hover{border-color:var(--accent)}
+  .progress{position:fixed;top:0;left:0;height:4px;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .3s;z-index:5}
+  .check li{list-style:none;margin-left:-20px}
+  .check li::before{content:"☐ ";color:var(--accent)}
+  .check li.done::before{content:"☑ ";color:var(--ok)}
+  .check li.done{color:var(--muted);text-decoration:line-through}
+  .note{background:#3b2f0b55;border:1px solid var(--warn);border-radius:8px;padding:10px 14px;font-size:14px;margin-top:12px}
+  @media print{
+    .footer,.progress{display:none}
+    html,body{overflow:visible}
+    .slide{display:flex!important;position:relative;page-break-after:always;height:100vh;animation:none}
+  }
+</style>
+</head>
+<body>
+<div class="progress" id="progress"></div>
+
+<!-- 1 Title -->
+<section class="slide title-slide">
+  <h1>Supplier Shipment Notice Service<br><span style="color:var(--accent)">(SSNS)</span></h1>
+  <p class="sub" style="font-size:22px;margin-top:14px">System Design &amp; Milestone 1 Plan</p>
+  <div class="meta">Spring Boot 3.5 · Java 17 · PostgreSQL · Flyway · springdoc-openapi<br>Milestone 1 due: <b style="color:var(--text)">21 Dec 2026</b> · <span class="tag" style="background:#064e3b;color:#6ee7b7">in progress</span></div>
+</section>
+
+<!-- 2 Problem -->
+<section class="slide">
+  <h2>Problem &amp; Goals</h2>
+  <p class="sub">Suppliers send Advance Shipment Notices (ASNs) before goods arrive. They are often wrong.</p>
+  <div class="grid2">
+    <div class="card">
+      <h3>Typical errors</h3>
+      <ul>
+        <li>Wrong / unknown PO numbers</li>
+        <li>Quantity higher than open PO quantity</li>
+        <li>Items not on the order</li>
+        <li>Duplicate lines in a file</li>
+        <li>Same file sent twice</li>
+        <li>Shipments that never arrive (missed)</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>What the service must do</h3>
+      <ul>
+        <li>Validate files, headers, rows and across rows</li>
+        <li>Accept valid rows; store rejects with <b>reason code</b> and <b>original value</b></li>
+        <li>Keep an audit copy of every file</li>
+        <li>Keep PO quantities up to date</li>
+        <li>Be idempotent and crash-safe</li>
+        <li>Alert on LATE shipments (scheduled)</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 3 Scope -->
+<section class="slide">
+  <h2>Scope: Milestone 1 vs Later</h2>
+  <p class="sub">M2 items are designed now but built later</p>
+  <div class="grid2">
+    <div class="card">
+      <h3><span class="tag t-m1">M1 · 21 Dec</span></h3>
+      <ul>
+        <li>Versioned CSV upload API <code>/api/v1</code></li>
+        <li>File-level checks (size, type, columns, duplicate file)</li>
+        <li>Header, row &amp; cross-row validation (R1–R14)</li>
+        <li>Persist accepted shipments + rejected rows</li>
+        <li>Flyway schema + seed POs</li>
+        <li>Per-supplier API keys (<code>X-API-Key</code>) + admin onboarding API</li>
+        <li><code>@Validated</code> config + externalised secrets</li>
+        <li>Unit tests + messy-file integration test</li>
+        <li>Problem Details errors, Swagger UI</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3><span class="tag t-m2">M2+</span></h3>
+      <ul>
+        <li>S3 audit-copy upload (column ready)</li>
+        <li>SQS events via outbox, retry, back-off, DLQ</li>
+        <li>Cron: LATE marking, retries, purge</li>
+        <li>ShedLock distributed lock + run history</li>
+        <li>Arrival API (full / short / over, 409)</li>
+        <li>Order &amp; shipment search APIs</li>
+        <li>OAuth2 / mTLS for suppliers, rate limiting</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 4 Tech stack -->
+<section class="slide">
+  <h2>Tech Stack</h2>
+  <p class="sub">Chosen for reliability, testability and standard Spring conventions</p>
+  <div class="card">
+  <table>
+    <tr><th>Concern</th><th>Choice</th><th>Reason</th></tr>
+    <tr><td>Runtime</td><td>Java 17, Spring Boot 3.5.16</td><td>LTS, records; pinned to what the corp Maven mirror can resolve</td></tr>
+    <tr><td>Database</td><td>PostgreSQL 16</td><td>Required; strong constraints &amp; row locks</td></tr>
+    <tr><td>Migrations</td><td>Flyway (schema + seed)</td><td>Versioned, repeatable schema</td></tr>
+    <tr><td>CSV parsing</td><td>Apache Commons CSV</td><td>Streaming, quotes, BOM</td></tr>
+    <tr><td>API docs</td><td>springdoc-openapi 2.8.17</td><td>Live Swagger UI with per-validation-code examples</td></tr>
+    <tr><td>Errors</td><td>RFC 7807 <code>ProblemDetail</code></td><td>Consistent error format</td></tr>
+    <tr><td>Secrets</td><td><code>.env</code> (local, git-ignored) · AWS Secrets Manager (LocalStack)</td><td>No secrets in code</td></tr>
+    <tr><td>Tests</td><td>JUnit 5, AssertJ, Mockito, zonky embedded Postgres</td><td>Real Postgres in ITs, no Docker required</td></tr>
+    <tr><td>Monitoring</td><td>Actuator + Micrometer (Prometheus registry)</td><td>Health &amp; metrics</td></tr>
+  </table>
+  </div>
+</section>
+
+<!-- 5 Architecture -->
+<section class="slide">
+  <h2>Architecture</h2>
+  <p class="sub">Solid border = M1 · dashed = M2 (designed, not yet built)</p>
+  <div class="diagram"><!--DIAGRAM:architecture--><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 565" style="width:100%;height:100%" preserveAspectRatio="xMidYMid meet" font-family="Segoe UI, Arial, sans-serif"><rect x="20" y="48" width="160" height="72" rx="8" fill="#273449" stroke="#a78bfa" stroke-width="2"/><text x="100" y="73.9" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">Admin / onboarding</text><text x="100" y="88.9" font-size="11" fill="#94a3b8" text-anchor="middle">X-Admin-Key header</text><text x="100" y="103.9" font-size="11" fill="#94a3b8" text-anchor="middle">suppliers · API keys</text><rect x="20" y="190" width="160" height="90" rx="8" fill="#273449" stroke="#a78bfa" stroke-width="2"/><text x="100" y="224.9" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">Supplier system</text><text x="100" y="239.9" font-size="11" fill="#94a3b8" text-anchor="middle">HTTPS multipart CSV</text><text x="100" y="254.9" font-size="11" fill="#94a3b8" text-anchor="middle">X-API-Key header</text><rect x="210" y="30" width="760" height="430" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="6 4"/><text x="228" y="54" font-size="13" fill="#38bdf8" font-weight="bold">SSNS service  (Spring Boot 3.5 · Java 17)</text><rect x="230" y="70" width="720" height="52" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="590" y="93.4" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">ShipmentNoticeController · AdminSupplierController  (REST)</text><text x="590" y="108.4" font-size="11" fill="#94a3b8" text-anchor="middle">/api/v1/shipment-notices (POST · GET /{fileId} · /rejects)  ·  /api/v1/admin/suppliers/** (AdminAuthenticator)  ·  TraceIdFilter · ApiExceptionHandler</text><rect x="230" y="160" width="172" height="72" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="316" y="185.9" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">SupplierResolver</text><text x="316" y="200.9" font-size="11" fill="#94a3b8" text-anchor="middle">X-API-Key → SHA-256 lookup</text><text x="316" y="215.9" font-size="11" fill="#94a3b8" text-anchor="middle">401 / 403</text><polyline points="316,122 316,152.8" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="316,160 312.3,151.8 319.7,151.8" fill="#38bdf8"/><rect x="412" y="160" width="172" height="72" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="498" y="185.9" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">FileValidator</text><text x="498" y="200.9" font-size="11" fill="#94a3b8" text-anchor="middle">size · type · UTF-8</text><text x="498" y="215.9" font-size="11" fill="#94a3b8" text-anchor="middle">columns · row count</text><polyline points="498,122 498,152.8" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="498,160 494.3,151.8 501.7,151.8" fill="#38bdf8"/><rect x="594" y="160" width="172" height="72" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="680" y="185.4" font-size="12.5" fill="#e2e8f0" font-weight="bold" text-anchor="middle">ShipmentIngestionService</text><text x="680" y="200.4" font-size="11" fill="#94a3b8" text-anchor="middle">@Transactional ingest</text><text x="680" y="215.4" font-size="11" fill="#94a3b8" text-anchor="middle">lock · validate · persist</text><polyline points="680,122 680,152.8" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="680,160 676.3,151.8 683.7,151.8" fill="#38bdf8"/><rect x="776" y="160" width="172" height="72" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="862" y="184.9" font-size="11" fill="#e2e8f0" font-weight="bold" text-anchor="middle">ShipmentNoticeQueryService</text><text x="862" y="199.9" font-size="11" fill="#94a3b8" text-anchor="middle">file summary</text><text x="862" y="214.9" font-size="11" fill="#94a3b8" text-anchor="middle">paged rejects</text><polyline points="862,122 862,152.8" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="862,160 858.3,151.8 865.7,151.8" fill="#38bdf8"/><rect x="412" y="268" width="172" height="62" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="498" y="288.9" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">CsvParser</text><text x="498" y="303.9" font-size="11" fill="#94a3b8" text-anchor="middle">Apache Commons CSV</text><text x="498" y="318.9" font-size="11" fill="#94a3b8" text-anchor="middle">RFC 4180</text><rect x="594" y="268" width="172" height="62" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="680" y="288.9" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">RowValidationEngine</text><text x="680" y="303.9" font-size="11" fill="#94a3b8" text-anchor="middle">14 RowRule beans</text><text x="680" y="318.9" font-size="11" fill="#94a3b8" text-anchor="middle">R1 – R14</text><polyline points="498,232 498,260.8" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="498,268 494.3,259.8 501.7,259.8" fill="#38bdf8"/><polyline points="680,232 680,260.8" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="680,268 676.3,259.8 683.7,259.8" fill="#38bdf8"/><rect x="230" y="372" width="720" height="56" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="590" y="397.4" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">Spring Data JPA repositories  (Hibernate 6)</text><text x="590" y="412.4" font-size="11" fill="#94a3b8" text-anchor="middle">Supplier · SupplierApiKey · PurchaseOrder · PurchaseOrderLine (FOR UPDATE) · ShipmentFile · Shipment · ShipmentLine · ShipmentReject · Item</text><polyline points="316,232 316,364.8" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="316,372 312.3,363.8 319.7,363.8" fill="#38bdf8"/><polyline points="680,330 680,364.8" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="680,372 676.3,363.8 683.7,363.8" fill="#38bdf8"/><polyline points="862,232 862,364.8" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="862,372 858.3,363.8 865.7,363.8" fill="#38bdf8"/><polyline points="180,235 200,235 200,108 222.8,108" fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-linejoin="round"/><polygon points="230,108 221.8,111.7 221.8,104.3" fill="#a78bfa"/><polyline points="180,84 222.8,84" fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-linejoin="round"/><polygon points="230,84 221.8,87.7 221.8,80.3" fill="#a78bfa"/><rect x="176.8" y="151.5" width="36.5" height="17" rx="3" fill="#0f172a"/><text x="195" y="163.5" font-size="10" fill="#a78bfa" text-anchor="middle">HTTPS</text><rect x="1010" y="330" width="200" height="110" fill="#123a3a"/><ellipse cx="1110" cy="440" rx="100" ry="10" fill="#123a3a" stroke="#2dd4bf" stroke-width="2"/><rect x="1011" y="330" width="198" height="110" fill="#123a3a"/><polyline points="1010,330 1010,440" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linejoin="round"/><polyline points="1210,330 1210,440" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linejoin="round"/><ellipse cx="1110" cy="330" rx="100" ry="10" fill="#123a3a" stroke="#2dd4bf" stroke-width="2"/><text x="1110" y="391" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">PostgreSQL 16</text><text x="1110" y="409" font-size="10.5" fill="#94a3b8" text-anchor="middle">Flyway V1 + V3 schema</text><text x="1110" y="423" font-size="10.5" fill="#94a3b8" text-anchor="middle">V2 + V4 seed (local/test)</text><polyline points="950,400 1002.8,400" fill="none" stroke="#2dd4bf" stroke-width="1.8" stroke-linejoin="round"/><polygon points="1010,400 1001.8,403.7 1001.8,396.3" fill="#2dd4bf"/><rect x="964.7" y="375.5" width="30.5" height="17" rx="3" fill="#0f172a"/><text x="980" y="387.5" font-size="10" fill="#2dd4bf" text-anchor="middle">JDBC</text><rect x="1010" y="60" width="200" height="72" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="1110" y="85.9" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">Monitoring</text><text x="1110" y="100.9" font-size="11" fill="#94a3b8" text-anchor="middle">/actuator/prometheus</text><text x="1110" y="115.9" font-size="11" fill="#94a3b8" text-anchor="middle">health · metrics</text><polyline points="970,96 1002.8,96" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="1010,96 1001.8,99.7 1001.8,92.3" fill="#38bdf8"/><rect x="961.6" y="73.8" width="56.7" height="16.5" rx="3" fill="#0f172a"/><text x="990" y="85.3" font-size="9.5" fill="#94a3b8" text-anchor="middle">Micrometer</text><rect x="1010" y="175" width="200" height="80" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="1110" y="204.9" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">AWS Secrets Manager</text><text x="1110" y="219.9" font-size="11" fill="#94a3b8" text-anchor="middle">ssns/&lt;env&gt;/db · ssns/&lt;env&gt;/admin</text><text x="1110" y="234.9" font-size="11" fill="#94a3b8" text-anchor="middle">(dev / prod profiles only)</text><polyline points="1010,215 977.2,215" fill="none" stroke="#f59e0b" stroke-width="1.8" stroke-linejoin="round" stroke-dasharray="6 4"/><polygon points="970,215 978.2,211.3 978.2,218.7" fill="#f59e0b"/><rect x="957.5" y="227.8" width="65.0" height="16.5" rx="3" fill="#0f172a"/><text x="990" y="239.3" font-size="9.5" fill="#f59e0b" text-anchor="middle">config import</text><text x="230" y="485" font-size="12" fill="#94a3b8" font-weight="bold">Milestone 2 (designed, not yet built)</text><rect x="230" y="495" width="220" height="56" rx="8" fill="#1e293b" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 4"/><text x="340" y="520.4" font-size="14" fill="#94a3b8" font-weight="bold" text-anchor="middle">S3 audit copy</text><text x="340" y="535.4" font-size="11" fill="#94a3b8" text-anchor="middle">storage_status / storage_key</text><rect x="480" y="495" width="220" height="56" rx="8" fill="#1e293b" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 4"/><text x="590" y="520.4" font-size="14" fill="#94a3b8" font-weight="bold" text-anchor="middle">Outbox → SQS</text><text x="590" y="535.4" font-size="11" fill="#94a3b8" text-anchor="middle">outbox_event · publisher</text><rect x="730" y="495" width="220" height="56" rx="8" fill="#1e293b" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 4"/><text x="840" y="520.4" font-size="14" fill="#94a3b8" font-weight="bold" text-anchor="middle">Scheduler + ShedLock</text><text x="840" y="535.4" font-size="11" fill="#94a3b8" text-anchor="middle">LATE detection job</text></svg><!--/DIAGRAM:architecture--></div>
+</section>
+
+<!-- 5b Components -->
+<section class="slide">
+  <h2>Component View</h2>
+  <p class="sub">Layered packages under <code>com.ssns</code>; config and common are cross-cutting</p>
+  <div class="diagram"><!--DIAGRAM:components--><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 610" style="width:100%;height:100%" preserveAspectRatio="xMidYMid meet" font-family="Segoe UI, Arial, sans-serif"><rect x="30" y="20" width="980" height="100" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="1.2"/><text x="44" y="39" font-size="12" fill="#38bdf8" font-weight="bold" font-family="Consolas, monospace">com.ssns.api</text><rect x="45" y="48" width="180.4" height="62" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="135.2" y="76.1" font-size="13" fill="#e2e8f0" font-weight="bold" text-anchor="middle">ShipmentNoticeController</text><text x="135.2" y="91.1" font-size="11" fill="#94a3b8" text-anchor="middle">3 endpoints · OpenAPI docs</text><rect x="237.4" y="48" width="180.4" height="62" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="327.6" y="76.4" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">ApiExceptionHandler</text><text x="327.6" y="91.4" font-size="11" fill="#94a3b8" text-anchor="middle">SsnsException → error JSON</text><rect x="429.8" y="48" width="180.4" height="62" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="520" y="76.2" font-size="13.5" fill="#e2e8f0" font-weight="bold" text-anchor="middle">ShipmentNoticeResponse</text><text x="520" y="91.2" font-size="11" fill="#94a3b8" text-anchor="middle">RejectPageResponse</text><rect x="622.2" y="48" width="180.4" height="62" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="712.4" y="76.4" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">ApiExamples</text><text x="712.4" y="91.4" font-size="11" fill="#94a3b8" text-anchor="middle">Swagger example payloads</text><rect x="814.6" y="48" width="180.4" height="62" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="904.8" y="70.4" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">AdminSupplierController</text><text x="904.8" y="83.9" font-size="9.5" fill="#94a3b8" text-anchor="middle">onboarding.SupplierOnboardingService</text><text x="904.8" y="97.4" font-size="9.5" fill="#94a3b8" text-anchor="middle">onboarding.AdminAuthenticator</text><rect x="30" y="140" width="980" height="100" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="1.2"/><text x="44" y="159" font-size="12" fill="#38bdf8" font-weight="bold" font-family="Consolas, monospace">com.ssns.ingestion</text><rect x="45" y="168" width="180.4" height="62" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="135.2" y="196.4" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">SupplierResolver</text><text x="135.2" y="211.4" font-size="11" fill="#94a3b8" text-anchor="middle">X-API-Key → Supplier</text><rect x="237.4" y="168" width="180.4" height="62" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="327.6" y="196.4" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">FileValidator · CsvParser</text><text x="327.6" y="211.4" font-size="11" fill="#94a3b8" text-anchor="middle">file-level checks</text><rect x="429.8" y="168" width="180.4" height="62" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="520" y="196.2" font-size="13.5" fill="#e2e8f0" font-weight="bold" text-anchor="middle">ShipmentIngestionService</text><text x="520" y="211.2" font-size="11" fill="#94a3b8" text-anchor="middle">transaction orchestration</text><rect x="622.2" y="168" width="180.4" height="62" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="712.4" y="195.7" font-size="12" fill="#e2e8f0" font-weight="bold" text-anchor="middle">ShipmentNoticeQueryService</text><text x="712.4" y="210.7" font-size="11" fill="#94a3b8" text-anchor="middle">read side</text><rect x="814.6" y="168" width="180.4" height="62" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="904.8" y="188.9" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">Records</text><text x="904.8" y="203.9" font-size="11" fill="#94a3b8" text-anchor="middle">ValidatedFile · ParsedCsv · CsvRow</text><text x="904.8" y="218.9" font-size="11" fill="#94a3b8" text-anchor="middle">AcceptedRow · IngestionResult</text><rect x="30" y="260" width="980" height="110" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="1.2"/><text x="44" y="279" font-size="12" fill="#38bdf8" font-weight="bold" font-family="Consolas, monospace">com.ssns.validation</text><rect x="45" y="288" width="308.7" height="72" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="199.3" y="313.9" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">RowValidationEngine</text><text x="199.3" y="328.9" font-size="11" fill="#94a3b8" text-anchor="middle">runs rules in order</text><text x="199.3" y="343.9" font-size="11" fill="#94a3b8" text-anchor="middle">first failure = reason</text><rect x="365.7" y="288" width="308.7" height="72" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="520" y="310.9" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">rules.* (14 RowRule)</text><text x="520" y="322.9" font-size="8" fill="#94a3b8" text-anchor="middle">RequiredField · Format · Quantity · DateRange · SupplierMismatch</text><text x="520" y="334.9" font-size="8" fill="#94a3b8" text-anchor="middle">HeaderConsistency · AsnAlreadyExists · PoNotFound · PoSupplierMismatch</text><text x="520" y="346.9" font-size="8" fill="#94a3b8" text-anchor="middle">PoNotOpen · PoLineNotFound · ItemNotOnPo · DuplicateLine · QtyExceedsOpen</text><rect x="686.3" y="288" width="308.7" height="72" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="840.7" y="313.9" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">ValidationContext · FieldFormats</text><text x="840.7" y="328.9" font-size="11" fill="#94a3b8" text-anchor="middle">POs · lines · ASNs · AsnHeaderSnapshot</text><text x="840.7" y="343.9" font-size="11" fill="#94a3b8" text-anchor="middle">format parsing · RowReject</text><rect x="30" y="390" width="980" height="100" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="1.2"/><text x="44" y="409" font-size="12" fill="#38bdf8" font-weight="bold" font-family="Consolas, monospace">com.ssns.repository + com.ssns.domain</text><rect x="45" y="418" width="308.7" height="62" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="199.3" y="438.9" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">9 JpaRepositories</text><text x="199.3" y="453.9" font-size="11" fill="#94a3b8" text-anchor="middle">derived queries</text><text x="199.3" y="468.9" font-size="11" fill="#94a3b8" text-anchor="middle">PESSIMISTIC_WRITE lock</text><rect x="365.7" y="418" width="308.7" height="62" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="520" y="438.9" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">JPA entities</text><text x="520" y="453.9" font-size="11" fill="#94a3b8" text-anchor="middle">Supplier(ApiKey) · Item · PurchaseOrder(Line)</text><text x="520" y="468.9" font-size="11" fill="#94a3b8" text-anchor="middle">ShipmentFile · Shipment(Line) · Reject</text><rect x="686.3" y="418" width="308.7" height="62" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="840.7" y="438.9" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">Enums</text><text x="840.7" y="453.9" font-size="11" fill="#94a3b8" text-anchor="middle">PoStatus · ShipmentStatus · FileOutcome</text><text x="840.7" y="468.9" font-size="11" fill="#94a3b8" text-anchor="middle">StorageStatus · ReasonCode</text><rect x="1030" y="20" width="190" height="230" rx="10" fill="#1e293b" stroke="#a78bfa" stroke-width="1.2"/><text x="1044" y="39" font-size="12" fill="#a78bfa" font-weight="bold" font-family="Consolas, monospace">com.ssns.config</text><rect x="1042" y="48" width="166" height="43" rx="8" fill="#273449" stroke="#a78bfa" stroke-width="2"/><text x="1125" y="66.9" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">UploadProperties</text><text x="1125" y="81.9" font-size="11" fill="#94a3b8" text-anchor="middle">@Validated limits</text><rect x="1042" y="99" width="166" height="43" rx="8" fill="#273449" stroke="#a78bfa" stroke-width="2"/><text x="1125" y="117.9" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">TraceIdFilter</text><text x="1125" y="132.9" font-size="11" fill="#94a3b8" text-anchor="middle">per-request traceId / MDC</text><rect x="1042" y="150" width="166" height="43" rx="8" fill="#273449" stroke="#a78bfa" stroke-width="2"/><text x="1125" y="168.9" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">OpenApiConfig</text><text x="1125" y="183.9" font-size="11" fill="#94a3b8" text-anchor="middle">springdoc · security schemes</text><rect x="1042" y="201" width="166" height="43" rx="8" fill="#273449" stroke="#a78bfa" stroke-width="2"/><text x="1125" y="221.2" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">AdminProperties</text><text x="1125" y="233.7" font-size="8.5" fill="#94a3b8" text-anchor="middle">admin key SHA-256 · AdminWebConfig</text><rect x="1030" y="270" width="190" height="220" rx="10" fill="#1e293b" stroke="#a78bfa" stroke-width="1.2"/><text x="1044" y="289" font-size="12" fill="#a78bfa" font-weight="bold" font-family="Consolas, monospace">com.ssns.common</text><rect x="1042" y="298" width="166" height="56.7" rx="8" fill="#273449" stroke="#a78bfa" stroke-width="2"/><text x="1125" y="323.7" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">ErrorCode</text><text x="1125" y="338.7" font-size="11" fill="#94a3b8" text-anchor="middle">16 codes → HTTP status</text><rect x="1042" y="362.7" width="166" height="56.7" rx="8" fill="#273449" stroke="#a78bfa" stroke-width="2"/><text x="1125" y="388.4" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">SsnsException</text><text x="1125" y="403.4" font-size="11" fill="#94a3b8" text-anchor="middle">code + details</text><rect x="1042" y="427.3" width="166" height="56.7" rx="8" fill="#273449" stroke="#a78bfa" stroke-width="2"/><text x="1125" y="453.1" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">Hashing</text><text x="1125" y="468.1" font-size="11" fill="#94a3b8" text-anchor="middle">SHA-256 hex</text><polyline points="520,120 520,132.8" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="520,140 516.3,131.8 523.7,131.8" fill="#38bdf8"/><polyline points="520,240 520,252.8" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="520,260 516.3,251.8 523.7,251.8" fill="#38bdf8"/><polyline points="520,370 520,382.8" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="520,390 516.3,381.8 523.7,381.8" fill="#38bdf8"/><rect x="400" y="525" width="240" height="65" fill="#123a3a"/><ellipse cx="520" cy="590" rx="120" ry="10" fill="#123a3a" stroke="#2dd4bf" stroke-width="2"/><rect x="401" y="525" width="238" height="65" fill="#123a3a"/><polyline points="400,525 400,590" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linejoin="round"/><polyline points="640,525 640,590" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linejoin="round"/><ellipse cx="520" cy="525" rx="120" ry="10" fill="#123a3a" stroke="#2dd4bf" stroke-width="2"/><text x="520" y="563.5" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">PostgreSQL</text><polyline points="520,490 520,507.8" fill="none" stroke="#2dd4bf" stroke-width="1.8" stroke-linejoin="round"/><polygon points="520,515 516.3,506.8 523.7,506.8" fill="#2dd4bf"/></svg><!--/DIAGRAM:components--></div>
+  <p style="font-size:14px;color:var(--muted);margin-top:6px">Each rule is a small <code>RowRule</code> class tested on its own · POs loaded <b>once</b> per file into <code>ValidationContext</code> · one transaction per file · side effects (S3/SQS) only after commit</p>
+</section>
+
+<!-- 6a Upload sequence -->
+<section class="slide">
+  <h2>Upload Sequence</h2>
+  <p class="sub">Order as implemented in <code>ShipmentIngestionService</code></p>
+  <div class="diagram"><!--DIAGRAM:upload-sequence--><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 740" style="width:100%;height:100%" preserveAspectRatio="xMidYMid meet" font-family="Segoe UI, Arial, sans-serif"><rect x="675" y="376" width="415" height="270" rx="8" fill="#1e293b" stroke="#f59e0b" stroke-width="1.4" stroke-dasharray="6 4"/><text x="1080" y="626" font-size="11" fill="#f59e0b" font-weight="bold" text-anchor="end">@Transactional</text><text x="1080" y="640" font-size="10" fill="#f59e0b" text-anchor="end">(one DB transaction)</text><rect x="5" y="20" width="150" height="40" rx="8" fill="#273449" stroke="#a78bfa" stroke-width="2"/><text x="80" y="44.9" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">Supplier</text><polyline points="80,60 80,720" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round" stroke-dasharray="6 4"/><rect x="175" y="20" width="150" height="40" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="250" y="44.9" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">Controller</text><polyline points="250,60 250,720" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round" stroke-dasharray="6 4"/><rect x="345" y="20" width="150" height="40" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="420" y="44.9" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">SupplierResolver</text><polyline points="420,60 420,720" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round" stroke-dasharray="6 4"/><rect x="515" y="20" width="150" height="40" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="590" y="44.9" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">FileValidator</text><polyline points="590,60 590,720" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round" stroke-dasharray="6 4"/><rect x="705" y="20" width="150" height="40" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="780" y="44.9" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">IngestionService</text><polyline points="780,60 780,720" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round" stroke-dasharray="6 4"/><rect x="940" y="24" width="140" height="32" fill="#123a3a"/><ellipse cx="1010" cy="56" rx="70" ry="10" fill="#123a3a" stroke="#2dd4bf" stroke-width="2"/><rect x="941" y="24" width="138" height="32" fill="#123a3a"/><polyline points="940,24 940,56" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linejoin="round"/><polyline points="1080,24 1080,56" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linejoin="round"/><ellipse cx="1010" cy="24" rx="70" ry="10" fill="#123a3a" stroke="#2dd4bf" stroke-width="2"/><text x="1010" y="46" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">PostgreSQL</text><polyline points="1010,66 1010,720" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-linejoin="round" stroke-dasharray="6 4"/><polyline points="80,100 242.8,100" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="250,100 241.8,103.7 241.8,96.3" fill="#38bdf8"/><rect x="84.3" y="80" width="161.5" height="18" rx="3" fill="#0f172a"/><text x="165" y="93" font-size="11" fill="#e2e8f0" text-anchor="middle">POST multipart file + X-API-Key</text><polyline points="250,140 412.8,140" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="420,140 411.8,143.7 411.8,136.3" fill="#38bdf8"/><rect x="250.4" y="120" width="169.3" height="18" rx="3" fill="#0f172a"/><text x="335" y="133" font-size="11" fill="#e2e8f0" text-anchor="middle">resolve(apiKey) · SHA-256 lookup</text><polyline points="420,175 87.2,175" fill="none" stroke="#ef4444" stroke-width="1.8" stroke-linejoin="round" stroke-dasharray="6 4"/><polygon points="80,175 88.2,171.3 88.2,178.7" fill="#ef4444"/><rect x="130.5" y="155" width="238.9" height="18" rx="3" fill="#0f172a"/><text x="250" y="168" font-size="11" fill="#ef4444" text-anchor="middle">401 API_KEY_INVALID · 403 SUPPLIER_INACTIVE</text><polyline points="250,215 582.8,215" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="590,215 581.8,218.7 581.8,211.3" fill="#38bdf8"/><rect x="351.3" y="195" width="137.4" height="18" rx="3" fill="#0f172a"/><text x="420" y="208" font-size="11" fill="#e2e8f0" text-anchor="middle">validate(name, type, bytes)</text><rect x="602" y="235" width="235.7" height="40" rx="5" fill="#273449" stroke="#38bdf8" stroke-width="1.3"/><text x="610" y="252" font-size="11" fill="#e2e8f0">size ≤ 5 MB · .csv / text/csv · UTF-8</text><text x="610" y="267" font-size="11" fill="#e2e8f0">parse CSV · required columns · 1..10 000 rows</text><polyline points="590,300 87.2,300" fill="none" stroke="#ef4444" stroke-width="1.8" stroke-linejoin="round" stroke-dasharray="6 4"/><polygon points="80,300 88.2,296.3 88.2,303.7" fill="#ef4444"/><rect x="146.2" y="280" width="377.5" height="18" rx="3" fill="#0f172a"/><text x="335" y="293" font-size="11" fill="#ef4444" text-anchor="middle">400 / 413 / 415  FILE_* · ENCODING · CSV_MALFORMED · COLUMNS · ROWS</text><polyline points="250,365 772.8,365" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="780,365 771.8,368.7 771.8,361.3" fill="#38bdf8"/><rect x="439.7" y="345" width="150.5" height="18" rx="3" fill="#0f172a"/><text x="515" y="358" font-size="11" fill="#e2e8f0" text-anchor="middle">ingest(supplier, ValidatedFile)</text><polyline points="780,395 1002.8,395" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="1010,395 1001.8,398.7 1001.8,391.3" fill="#38bdf8"/><rect x="821.4" y="375" width="147.2" height="18" rx="3" fill="#0f172a"/><text x="895" y="388" font-size="11" fill="#e2e8f0" text-anchor="middle">find file by (supplier, sha256)</text><polyline points="780,425 87.2,425" fill="none" stroke="#ef4444" stroke-width="1.8" stroke-linejoin="round" stroke-dasharray="6 4"/><polygon points="80,425 88.2,421.3 88.2,428.7" fill="#ef4444"/><rect x="376.4" y="405" width="107.2" height="18" rx="3" fill="#0f172a"/><text x="430" y="418" font-size="11" fill="#ef4444" text-anchor="middle">409 DUPLICATE_FILE</text><polyline points="780,465 1002.8,465" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="1010,465 1001.8,468.7 1001.8,461.3" fill="#38bdf8"/><rect x="751.0" y="445" width="287.9" height="18" rx="3" fill="#0f172a"/><text x="895" y="458" font-size="11" fill="#e2e8f0" text-anchor="middle">load POs · PO lines FOR UPDATE (id order) · existing ASNs</text><rect x="792" y="485" width="206.9" height="40" rx="5" fill="#273449" stroke="#38bdf8" stroke-width="1.3"/><text x="800" y="502" font-size="11" fill="#e2e8f0">RowValidationEngine: R1 – R14 per row</text><text x="800" y="517" font-size="11" fill="#e2e8f0">accepted vs rejected (reason_code)</text><rect x="792" y="537.5" width="217.6" height="25" rx="5" fill="#273449" stroke="#38bdf8" stroke-width="1.3"/><text x="800" y="554.5" font-size="11" fill="#e2e8f0">shipped_qty += qty  (accepted rows only)</text><polyline points="780,590 1002.8,590" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="1010,590 1001.8,593.7 1001.8,586.3" fill="#38bdf8"/><rect x="726.5" y="570" width="336.9" height="18" rx="3" fill="#0f172a"/><text x="895" y="583" font-size="11" fill="#e2e8f0" text-anchor="middle">INSERT shipment_file · shipment(+lines) · shipment_reject · COMMIT</text><rect x="792" y="612.5" width="120.0" height="25" rx="5" fill="#273449" stroke="#94a3b8" stroke-width="1.3"/><text x="800" y="629.5" font-size="11" fill="#e2e8f0">metrics: ssns.upload.*</text><polyline points="780,665 257.2,665" fill="none" stroke="#22c55e" stroke-width="1.8" stroke-linejoin="round" stroke-dasharray="6 4"/><polygon points="250,665 258.2,661.3 258.2,668.7" fill="#22c55e"/><rect x="473.6" y="645" width="82.7" height="18" rx="3" fill="#0f172a"/><text x="515" y="658" font-size="11" fill="#22c55e" text-anchor="middle">IngestionResult</text><polyline points="250,700 87.2,700" fill="none" stroke="#22c55e" stroke-width="1.8" stroke-linejoin="round" stroke-dasharray="6 4"/><polygon points="80,700 88.2,696.3 88.2,703.7" fill="#22c55e"/><rect x="44.7" y="680" width="240.6" height="18" rx="3" fill="#0f172a"/><text x="165" y="693" font-size="11" fill="#22c55e" text-anchor="middle">201 Created  {fileId, outcome, counts, rejectsUrl}</text></svg><!--/DIAGRAM:upload-sequence--></div>
+</section>
+
+<!-- 6 Upload flow -->
+<section class="slide">
+  <h2>Upload Flow &amp; Idempotency</h2>
+  <div class="grid2">
+    <div class="seq">
+      <div class="step"><span class="num">1</span>POST multipart <code>file</code> + <code>X-API-Key</code> ➜ supplier found by SHA-256 of the key</div>
+      <div class="step err"><span class="num">!</span>Missing / unknown / revoked / expired key ➜ <b>401 API_KEY_INVALID</b> · inactive supplier ➜ <b>403</b></div>
+      <div class="step"><span class="num">2</span>File checks: empty, size, extension, content type, UTF-8, columns, row limit</div>
+      <div class="step err"><span class="num">!</span>Fail ➜ 400 / 413 / 415 ProblemDetail, nothing persisted</div>
+      <div class="step"><span class="num">3</span>BEGIN · look up <code>(supplier, sha256)</code> in <code>shipment_file</code></div>
+      <div class="step err"><span class="num">!</span>Already processed (or unique violation in a race) ➜ <b>409 DUPLICATE_FILE</b></div>
+      <div class="step"><span class="num">4</span>Load POs · lock PO lines <code>FOR UPDATE</code> (ordered by id) · load existing ASNs</div>
+      <div class="step"><span class="num">5</span>Run rules R1–R14 row by row, in file order</div>
+      <div class="step"><span class="num">6</span>UPDATE <code>shipped_qty</code> (accepted rows) · INSERT file, shipments, lines, rejects</div>
+      <div class="step"><span class="num">7</span>Record metrics · COMMIT ➜ <b>201</b> summary</div>
+    </div>
+    <div class="card">
+      <h3>Crash safety</h3>
+      <ul>
+        <li><b>One transaction per file</b>: a crash rolls everything back, so a retry is safe</li>
+        <li><code>UNIQUE(supplier_id, content_sha256)</code> stops two identical uploads from both committing</li>
+        <li><code>FOR UPDATE</code> in id order: no over-shipping, no deadlocks</li>
+        <li>DB check <code>shipped_qty ≤ ordered_qty</code> as a last safety net</li>
+        <li><span class="tag t-m2">M2</span> S3 &amp; SQS run after commit, tracked by <code>storage_status</code> / outbox, and retried by cron</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 7 CSV spec -->
+<section class="slide">
+  <h2>CSV Specification</h2>
+  <p class="sub">UTF-8 (BOM tolerated) · comma delimited · line 1 = header row · ISO dates · max 5 MB / 10,000 rows</p>
+  <div class="grid2">
+    <div class="card">
+    <table>
+      <tr><th>Column</th><th>Req</th><th>Level</th><th>Example</th></tr>
+      <tr><td>supplier_code</td><td>Y</td><td>header</td><td>SUP-001</td></tr>
+      <tr><td>asn_number</td><td>Y</td><td>header (groups rows)</td><td>ASN-A-001</td></tr>
+      <tr><td>ship_date</td><td>Y</td><td>header</td><td>2026-12-10</td></tr>
+      <tr><td>expected_delivery_date</td><td>Y</td><td>header</td><td>2026-12-15</td></tr>
+      <tr><td>carrier</td><td>Y</td><td>header</td><td>DHL</td></tr>
+      <tr><td>tracking_number</td><td>N</td><td>header</td><td>TRK1001</td></tr>
+      <tr><td>po_number</td><td>Y</td><td>line</td><td>PO-1001</td></tr>
+      <tr><td>po_line</td><td>Y</td><td>line</td><td>1</td></tr>
+      <tr><td>item_code</td><td>Y</td><td>line</td><td>ITM-1001</td></tr>
+      <tr><td>quantity</td><td>Y</td><td>line</td><td>40</td></tr>
+      <tr><td>uom</td><td>N</td><td>line</td><td>EA</td></tr>
+    </table>
+    </div>
+    <div class="card">
+      <h3>Parsing rules</h3>
+      <ul>
+        <li>Header names: case-insensitive, trimmed, any order</li>
+        <li>Extra columns ignored</li>
+        <li>Values trimmed; <b>fully blank lines skipped and not counted</b></li>
+        <li>One file can contain <b>many ASNs</b>; header fields repeat on each row</li>
+        <li>First valid row of an ASN becomes its <b>reference header</b>; later rows must match it</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 8 Validation policy -->
+<section class="slide">
+  <h2>Validation Policy</h2>
+  <p class="sub">These assumptions make the results deterministic. They need confirmation from the team.</p>
+  <div class="grid3">
+    <div class="card"><h3>1 · File level</h3><p>Any file-level failure rejects the <b>whole file</b> with an HTTP error. Nothing is persisted.</p></div>
+    <div class="card"><h3>2 · Partial accept</h3><p>Valid rows are saved; invalid rows go to <code>shipment_reject</code>.</p></div>
+    <div class="card"><h3>3 · First failure</h3><p>Rules run in fixed order; only the <b>first</b> failing reason is stored.</p></div>
+    <div class="card"><h3>4 · Open qty</h3><p><code>open = ordered − shipped</code> (shipped includes in-transit)</p></div>
+    <div class="card"><h3>5 · Cumulative qty</h3><p>Only <b>accepted</b> rows use up open qty, counted in file order.</p></div>
+    <div class="card"><h3>6 · Duplicate line</h3><p>Same <code>(asn, po, po_line)</code> as an earlier <b>accepted</b> row. An ASN with no accepted rows creates no shipment.</p></div>
+  </div>
+</section>
+
+<!-- 9 File-level checks -->
+<section class="slide">
+  <h2>File-Level Checks</h2>
+  <p class="sub">Returned as <code>application/problem+json</code></p>
+  <div class="card">
+  <table>
+    <tr><th>Code</th><th>HTTP</th><th>Condition</th></tr>
+    <tr><td>API_KEY_INVALID</td><td>401</td><td><code>X-API-Key</code> missing, unknown, revoked or expired (one generic answer)</td></tr>
+    <tr><td>SUPPLIER_INACTIVE</td><td>403</td><td>Valid key, supplier inactive</td></tr>
+    <tr><td>FILE_EMPTY</td><td>400</td><td>0 bytes or no data rows</td></tr>
+    <tr><td>FILE_TOO_LARGE</td><td>413</td><td>&gt; max-file-size (5 MB)</td></tr>
+    <tr><td>FILE_TYPE_INVALID</td><td>415</td><td>Wrong extension / content type</td></tr>
+    <tr><td>ENCODING_INVALID</td><td>400</td><td>Not valid UTF-8</td></tr>
+    <tr><td>MISSING_REQUIRED_COLUMNS</td><td>400</td><td>Required header absent (lists the missing columns)</td></tr>
+    <tr><td>TOO_MANY_ROWS</td><td>400</td><td>&gt; max-rows (10,000)</td></tr>
+    <tr><td>DUPLICATE_FILE</td><td>409</td><td>Same SHA-256 already processed (returns original fileId)</td></tr>
+    <tr><td>ADMIN_UNAUTHORIZED · REQUEST_INVALID · SUPPLIER_NOT_FOUND · SUPPLIER_ALREADY_EXISTS · API_KEY_NOT_FOUND</td><td>401 · 400 · 404 · 409 · 404</td><td>Admin onboarding API only (see Authentication &amp; Supplier Onboarding)</td></tr>
+  </table>
+  </div>
+</section>
+
+<!-- 10 Row rules -->
+<section class="slide">
+  <h2>Row, Header &amp; Cross-Row Rules</h2>
+  <p class="sub">Evaluated in order; the first failing rule is recorded as the reason code</p>
+  <div class="card" style="flex:1">
+  <table>
+    <tr><th>#</th><th>Reason code</th><th>Type</th><th>Rule</th></tr>
+    <tr><td>R1</td><td>REQUIRED_FIELD_MISSING</td><td>row</td><td>Required value blank</td></tr>
+    <tr><td>R2</td><td>INVALID_FORMAT</td><td>row</td><td>Non-integer qty / po_line, non-ISO date</td></tr>
+    <tr><td>R3</td><td>INVALID_QUANTITY</td><td>row</td><td>quantity ≤ 0</td></tr>
+    <tr><td>R4</td><td>INVALID_DATE_RANGE</td><td>row</td><td>expected_delivery_date &lt; ship_date</td></tr>
+    <tr><td>R5</td><td>SUPPLIER_MISMATCH</td><td>row</td><td>supplier_code ≠ uploading supplier</td></tr>
+    <tr><td>R6</td><td>HEADER_INCONSISTENT</td><td>header</td><td>Differs from ASN reference header</td></tr>
+    <tr><td>R7</td><td>ASN_ALREADY_EXISTS</td><td>header</td><td>ASN already in DB for supplier</td></tr>
+    <tr><td>R8</td><td>PO_NOT_FOUND</td><td>reference</td><td>PO does not exist</td></tr>
+    <tr><td>R9</td><td>PO_SUPPLIER_MISMATCH</td><td>reference</td><td>PO owned by another supplier</td></tr>
+    <tr><td>R10</td><td>PO_NOT_OPEN</td><td>reference</td><td>CLOSED or CANCELLED</td></tr>
+    <tr><td>R11</td><td>PO_LINE_NOT_FOUND</td><td>reference</td><td>Line not on PO</td></tr>
+    <tr><td>R12</td><td>ITEM_NOT_ON_PO</td><td>reference</td><td>item_code ≠ PO line item</td></tr>
+    <tr><td>R13</td><td>DUPLICATE_LINE</td><td>cross-row</td><td>Same ASN + PO + line already accepted</td></tr>
+    <tr><td>R14</td><td>QTY_EXCEEDS_OPEN</td><td>cross-row</td><td>Cumulative accepted + row &gt; open qty</td></tr>
+  </table>
+  </div>
+</section>
+
+<!-- 10b Validation pipeline -->
+<section class="slide">
+  <h2>Validation Pipeline</h2>
+  <p class="sub">File-level checks reject the whole file · row rules reject only the row</p>
+  <div class="diagram"><!--DIAGRAM:validation-pipeline--><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 610" style="width:100%;height:100%" preserveAspectRatio="xMidYMid meet" font-family="Segoe UI, Arial, sans-serif"><text x="30" y="30" font-size="13" fill="#38bdf8" font-weight="bold">File-level checks (reject whole file)</text><text x="640" y="30" font-size="13" fill="#38bdf8" font-weight="bold">Row-level rules (inside the transaction)</text><rect x="30" y="48" width="260" height="50" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="160" y="70.4" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">Resolve supplier</text><text x="160" y="85.4" font-size="11" fill="#94a3b8" text-anchor="middle">X-API-Key → SHA-256 lookup</text><rect x="330" y="51" width="260" height="44" rx="8" fill="#273449" stroke="#ef4444" stroke-width="2"/><text x="460" y="70.4" font-size="14" fill="#ef4444" font-weight="bold" text-anchor="middle">401 API_KEY_INVALID</text><text x="460" y="85.4" font-size="11" fill="#94a3b8" text-anchor="middle">403 SUPPLIER_INACTIVE</text><polyline points="290,73 322.8,73" fill="none" stroke="#ef4444" stroke-width="1.8" stroke-linejoin="round"/><polygon points="330,73 321.8,76.7 321.8,69.3" fill="#ef4444"/><polyline points="160,98 160,106.8" fill="none" stroke="#22c55e" stroke-width="1.8" stroke-linejoin="round"/><polygon points="160,114 156.3,105.8 163.7,105.8" fill="#22c55e"/><rect x="30" y="114" width="260" height="50" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="160" y="136.4" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">Empty / size</text><text x="160" y="151.4" font-size="11" fill="#94a3b8" text-anchor="middle">0 bytes · &gt; 5 MB</text><rect x="330" y="117" width="260" height="44" rx="8" fill="#273449" stroke="#ef4444" stroke-width="2"/><text x="460" y="136.4" font-size="14" fill="#ef4444" font-weight="bold" text-anchor="middle">400 FILE_EMPTY</text><text x="460" y="151.4" font-size="11" fill="#94a3b8" text-anchor="middle">413 FILE_TOO_LARGE</text><polyline points="290,139 322.8,139" fill="none" stroke="#ef4444" stroke-width="1.8" stroke-linejoin="round"/><polygon points="330,139 321.8,142.7 321.8,135.3" fill="#ef4444"/><polyline points="160,164 160,172.8" fill="none" stroke="#22c55e" stroke-width="1.8" stroke-linejoin="round"/><polygon points="160,180 156.3,171.8 163.7,171.8" fill="#22c55e"/><rect x="30" y="180" width="260" height="50" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="160" y="202.4" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">File type</text><text x="160" y="217.4" font-size="11" fill="#94a3b8" text-anchor="middle">.csv extension / content type</text><rect x="330" y="183" width="260" height="44" rx="8" fill="#273449" stroke="#ef4444" stroke-width="2"/><text x="460" y="209.9" font-size="14" fill="#ef4444" font-weight="bold" text-anchor="middle">415 FILE_TYPE_INVALID</text><polyline points="290,205 322.8,205" fill="none" stroke="#ef4444" stroke-width="1.8" stroke-linejoin="round"/><polygon points="330,205 321.8,208.7 321.8,201.3" fill="#ef4444"/><polyline points="160,230 160,238.8" fill="none" stroke="#22c55e" stroke-width="1.8" stroke-linejoin="round"/><polygon points="160,246 156.3,237.8 163.7,237.8" fill="#22c55e"/><rect x="30" y="246" width="260" height="50" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="160" y="268.4" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">Encoding</text><text x="160" y="283.4" font-size="11" fill="#94a3b8" text-anchor="middle">strict UTF-8 (BOM allowed)</text><rect x="330" y="249" width="260" height="44" rx="8" fill="#273449" stroke="#ef4444" stroke-width="2"/><text x="460" y="275.9" font-size="14" fill="#ef4444" font-weight="bold" text-anchor="middle">400 ENCODING_INVALID</text><polyline points="290,271 322.8,271" fill="none" stroke="#ef4444" stroke-width="1.8" stroke-linejoin="round"/><polygon points="330,271 321.8,274.7 321.8,267.3" fill="#ef4444"/><polyline points="160,296 160,304.8" fill="none" stroke="#22c55e" stroke-width="1.8" stroke-linejoin="round"/><polygon points="160,312 156.3,303.8 163.7,303.8" fill="#22c55e"/><rect x="30" y="312" width="260" height="50" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="160" y="334.4" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">Parse + header</text><text x="160" y="349.4" font-size="11" fill="#94a3b8" text-anchor="middle">RFC 4180 · required columns</text><rect x="330" y="315" width="260" height="44" rx="8" fill="#273449" stroke="#ef4444" stroke-width="2"/><text x="460" y="334.4" font-size="14" fill="#ef4444" font-weight="bold" text-anchor="middle">400 CSV_MALFORMED</text><text x="460" y="349.4" font-size="11" fill="#94a3b8" text-anchor="middle">400 MISSING_REQUIRED_COLUMNS</text><polyline points="290,337 322.8,337" fill="none" stroke="#ef4444" stroke-width="1.8" stroke-linejoin="round"/><polygon points="330,337 321.8,340.7 321.8,333.3" fill="#ef4444"/><polyline points="160,362 160,370.8" fill="none" stroke="#22c55e" stroke-width="1.8" stroke-linejoin="round"/><polygon points="160,378 156.3,369.8 163.7,369.8" fill="#22c55e"/><rect x="30" y="378" width="260" height="50" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="160" y="400.4" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">Row count</text><text x="160" y="415.4" font-size="11" fill="#94a3b8" text-anchor="middle">1 .. 10 000 data rows</text><rect x="330" y="381" width="260" height="44" rx="8" fill="#273449" stroke="#ef4444" stroke-width="2"/><text x="460" y="400.4" font-size="14" fill="#ef4444" font-weight="bold" text-anchor="middle">400 FILE_EMPTY</text><text x="460" y="415.4" font-size="11" fill="#94a3b8" text-anchor="middle">400 TOO_MANY_ROWS</text><polyline points="290,403 322.8,403" fill="none" stroke="#ef4444" stroke-width="1.8" stroke-linejoin="round"/><polygon points="330,403 321.8,406.7 321.8,399.3" fill="#ef4444"/><polyline points="160,428 160,436.8" fill="none" stroke="#22c55e" stroke-width="1.8" stroke-linejoin="round"/><polygon points="160,444 156.3,435.8 163.7,435.8" fill="#22c55e"/><rect x="30" y="444" width="260" height="50" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="160" y="466.4" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">Idempotency</text><text x="160" y="481.4" font-size="11" fill="#94a3b8" text-anchor="middle">SHA-256 per supplier</text><rect x="330" y="447" width="260" height="44" rx="8" fill="#273449" stroke="#ef4444" stroke-width="2"/><text x="460" y="473.9" font-size="14" fill="#ef4444" font-weight="bold" text-anchor="middle">409 DUPLICATE_FILE</text><polyline points="290,469 322.8,469" fill="none" stroke="#ef4444" stroke-width="1.8" stroke-linejoin="round"/><polygon points="330,469 321.8,472.7 321.8,465.3" fill="#ef4444"/><polyline points="160,494 160,540 615,540 615,73 632.8,73" fill="none" stroke="#22c55e" stroke-width="1.8" stroke-linejoin="round"/><polygon points="640,73 631.8,76.7 631.8,69.3" fill="#22c55e"/><rect x="343.9" y="531.3" width="92.2" height="17.5" rx="3" fill="#0f172a"/><text x="390" y="543.8" font-size="10.5" fill="#22c55e" text-anchor="middle">all file checks pass</text><rect x="640" y="48" width="270" height="50" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="775" y="70.4" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">BEGIN TX · lock PO lines</text><text x="775" y="85.4" font-size="11" fill="#94a3b8" text-anchor="middle">SELECT … FOR UPDATE (ordered by id)</text><rect x="640" y="128" width="270" height="52" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="775" y="151.4" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">R1 – R5  field checks</text><text x="775" y="166.4" font-size="11" fill="#94a3b8" text-anchor="middle">required · format · quantity · dates · supplier</text><polyline points="775,98 775,120.8" fill="none" stroke="#22c55e" stroke-width="1.8" stroke-linejoin="round"/><polygon points="775,128 771.3,119.8 778.7,119.8" fill="#22c55e"/><polyline points="910,154 932.8,154" fill="none" stroke="#ef4444" stroke-width="1.8" stroke-linejoin="round"/><polygon points="940,154 931.8,157.7 931.8,150.3" fill="#ef4444"/><rect x="640" y="200" width="270" height="52" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="775" y="223.4" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">R6 – R7  ASN consistency</text><text x="775" y="238.4" font-size="11" fill="#94a3b8" text-anchor="middle">header fields agree · ASN not already stored</text><polyline points="775,180 775,192.8" fill="none" stroke="#22c55e" stroke-width="1.8" stroke-linejoin="round"/><polygon points="775,200 771.3,191.8 778.7,191.8" fill="#22c55e"/><polyline points="910,226 932.8,226" fill="none" stroke="#ef4444" stroke-width="1.8" stroke-linejoin="round"/><polygon points="940,226 931.8,229.7 931.8,222.3" fill="#ef4444"/><rect x="640" y="272" width="270" height="52" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="775" y="295.4" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">R8 – R12  PO checks</text><text x="775" y="310.4" font-size="11" fill="#94a3b8" text-anchor="middle">PO exists · same supplier · OPEN · line · item</text><polyline points="775,252 775,264.8" fill="none" stroke="#22c55e" stroke-width="1.8" stroke-linejoin="round"/><polygon points="775,272 771.3,263.8 778.7,263.8" fill="#22c55e"/><polyline points="910,298 932.8,298" fill="none" stroke="#ef4444" stroke-width="1.8" stroke-linejoin="round"/><polygon points="940,298 931.8,301.7 931.8,294.3" fill="#ef4444"/><rect x="640" y="344" width="270" height="52" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="775" y="367.4" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">R13 – R14  quantities</text><text x="775" y="382.4" font-size="11" fill="#94a3b8" text-anchor="middle">no duplicate line · qty ≤ open qty</text><polyline points="775,324 775,336.8" fill="none" stroke="#22c55e" stroke-width="1.8" stroke-linejoin="round"/><polygon points="775,344 771.3,335.8 778.7,335.8" fill="#22c55e"/><polyline points="910,370 932.8,370" fill="none" stroke="#ef4444" stroke-width="1.8" stroke-linejoin="round"/><polygon points="940,370 931.8,373.7 931.8,366.3" fill="#ef4444"/><rect x="940" y="128" width="140" height="268" rx="8" fill="#273449" stroke="#ef4444" stroke-width="2"/><text x="1010" y="240" font-size="12.5" fill="#ef4444" font-weight="bold" text-anchor="middle">shipment_reject</text><text x="1010" y="260" font-size="10.5" fill="#94a3b8" text-anchor="middle">row rejected with</text><text x="1010" y="275" font-size="10.5" fill="#94a3b8" text-anchor="middle">reason_code + line no.</text><text x="1010" y="290" font-size="10.5" fill="#94a3b8" text-anchor="middle">file continues</text><rect x="640" y="430" width="270" height="52" rx="8" fill="#273449" stroke="#22c55e" stroke-width="2"/><text x="775" y="453.4" font-size="14" fill="#22c55e" font-weight="bold" text-anchor="middle">Row accepted</text><text x="775" y="468.4" font-size="11" fill="#94a3b8" text-anchor="middle">shipment + shipment_line · shipped_qty += qty</text><polyline points="775,400 775,422.8" fill="none" stroke="#22c55e" stroke-width="1.8" stroke-linejoin="round"/><polygon points="775,430 771.3,421.8 778.7,421.8" fill="#22c55e"/><rect x="640" y="515" width="440" height="60" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="860" y="542.4" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">Persist shipment_file (+ counts, outcome) · COMMIT</text><text x="860" y="557.4" font-size="11" fill="#94a3b8" text-anchor="middle">201 Created · ACCEPTED / PARTIALLY_ACCEPTED / REJECTED</text><polyline points="775,482 775,507.8" fill="none" stroke="#22c55e" stroke-width="1.8" stroke-linejoin="round"/><polygon points="775,515 771.3,506.8 778.7,506.8" fill="#22c55e"/><polyline points="1010,396 1010,507.8" fill="none" stroke="#ef4444" stroke-width="1.8" stroke-linejoin="round"/><polygon points="1010,515 1006.3,506.8 1013.7,506.8" fill="#ef4444"/></svg><!--/DIAGRAM:validation-pipeline--></div>
+</section>
+
+<!-- 11 Data model -->
+<section class="slide">
+  <h2>Data Model (Flyway V1)</h2>
+  <p class="sub">8 tables + 1 view · dashed grey = planned M2 tables</p>
+  <div class="diagram"><!--DIAGRAM:er-diagram--><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 905" style="width:100%;height:100%" preserveAspectRatio="xMidYMid meet" font-family="Segoe UI, Arial, sans-serif"><polyline points="300,80 330,80" fill="none" stroke="#a78bfa" stroke-width="1.6" stroke-linejoin="round"/><text x="309" y="76" font-size="11" fill="#a78bfa" font-weight="bold" text-anchor="middle">1</text><text x="321" y="76" font-size="11" fill="#a78bfa" font-weight="bold" text-anchor="middle">N</text><polyline points="160,170 160,200" fill="none" stroke="#a78bfa" stroke-width="1.6" stroke-linejoin="round"/><text x="169" y="182" font-size="11" fill="#a78bfa" font-weight="bold" text-anchor="middle">1</text><text x="169" y="197" font-size="11" fill="#a78bfa" font-weight="bold" text-anchor="middle">N</text><polyline points="300,150 318,150 318,430 330,430" fill="none" stroke="#a78bfa" stroke-width="1.6" stroke-linejoin="round"/><text x="309" y="146" font-size="11" fill="#a78bfa" font-weight="bold" text-anchor="middle">1</text><text x="321" y="426" font-size="11" fill="#a78bfa" font-weight="bold" text-anchor="middle">N</text><polyline points="160,608 160,630" fill="none" stroke="#a78bfa" stroke-width="1.6" stroke-linejoin="round"/><text x="169" y="620" font-size="11" fill="#a78bfa" font-weight="bold" text-anchor="middle">1</text><text x="169" y="627" font-size="11" fill="#a78bfa" font-weight="bold" text-anchor="middle">N</text><polyline points="300,560 330,560" fill="none" stroke="#a78bfa" stroke-width="1.6" stroke-linejoin="round"/><text x="309" y="556" font-size="11" fill="#a78bfa" font-weight="bold" text-anchor="middle">1</text><text x="321" y="556" font-size="11" fill="#a78bfa" font-weight="bold" text-anchor="middle">N</text><polyline points="610,100 640,100" fill="none" stroke="#a78bfa" stroke-width="1.6" stroke-linejoin="round"/><text x="619" y="96" font-size="11" fill="#a78bfa" font-weight="bold" text-anchor="middle">1</text><text x="631" y="96" font-size="11" fill="#a78bfa" font-weight="bold" text-anchor="middle">N</text><polyline points="950,80 920,80" fill="none" stroke="#a78bfa" stroke-width="1.6" stroke-linejoin="round"/><text x="941" y="76" font-size="11" fill="#a78bfa" font-weight="bold" text-anchor="middle">1</text><text x="929" y="76" font-size="11" fill="#a78bfa" font-weight="bold" text-anchor="middle">N</text><polyline points="780,261 780,330" fill="none" stroke="#a78bfa" stroke-width="1.6" stroke-linejoin="round"/><text x="789" y="273" font-size="11" fill="#a78bfa" font-weight="bold" text-anchor="middle">1</text><text x="789" y="327" font-size="11" fill="#a78bfa" font-weight="bold" text-anchor="middle">N</text><polyline points="610,420 640,420" fill="none" stroke="#a78bfa" stroke-width="1.6" stroke-linejoin="round"/><text x="619" y="416" font-size="11" fill="#a78bfa" font-weight="bold" text-anchor="middle">1</text><text x="631" y="416" font-size="11" fill="#a78bfa" font-weight="bold" text-anchor="middle">N</text><polyline points="920,225 950,225" fill="none" stroke="#2dd4bf" stroke-width="1.4" stroke-linejoin="round" stroke-dasharray="6 4"/><polyline points="300,35 322,35 322,6 1230,6 1230,470 1200,470" fill="none" stroke="#a78bfa" stroke-width="1.6" stroke-linejoin="round"/><text x="309" y="31" font-size="11" fill="#a78bfa" font-weight="bold" text-anchor="middle">1</text><text x="1209" y="466" font-size="11" fill="#a78bfa" font-weight="bold" text-anchor="middle">N</text><rect x="20" y="20" width="280" height="150" rx="6" fill="#0f172a" stroke="#38bdf8" stroke-width="1.6"/><rect x="20" y="20" width="280" height="28" rx="6" fill="#0369a1"/><rect x="20" y="42" width="280" height="6" fill="#0369a1"/><text x="160" y="39" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="middle">supplier</text><text x="26" y="62" font-size="9" fill="#f59e0b" font-weight="bold" font-family="Consolas, monospace">PK</text><text x="54" y="62" font-size="11" fill="#e2e8f0" font-weight="bold" font-family="Consolas, monospace">id</text><text x="294" y="62" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">bigint identity</text><text x="26" y="81" font-size="9" fill="#22c55e" font-weight="bold" font-family="Consolas, monospace">UK</text><text x="54" y="81" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">supplier_code</text><text x="294" y="81" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">varchar(20)</text><text x="54" y="100" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">name</text><text x="294" y="100" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">varchar(200)</text><text x="54" y="119" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">active</text><text x="294" y="119" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">boolean</text><text x="54" y="138" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">created_at</text><text x="294" y="138" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">timestamptz</text><polyline points="24,148 296,148" fill="none" stroke="#94a3b8" stroke-width="0.6" stroke-linejoin="round"/><text x="26" y="165" font-size="9.5" fill="#94a3b8" font-family="Consolas, monospace">uq_supplier_code</text><rect x="20" y="200" width="280" height="408" rx="6" fill="#0f172a" stroke="#38bdf8" stroke-width="1.6"/><rect x="20" y="200" width="280" height="28" rx="6" fill="#0369a1"/><rect x="20" y="222" width="280" height="6" fill="#0369a1"/><text x="160" y="219" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="middle">shipment_file</text><text x="26" y="242" font-size="9" fill="#f59e0b" font-weight="bold" font-family="Consolas, monospace">PK</text><text x="54" y="242" font-size="11" fill="#e2e8f0" font-weight="bold" font-family="Consolas, monospace">id</text><text x="294" y="242" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">bigint identity</text><text x="26" y="261" font-size="9" fill="#22c55e" font-weight="bold" font-family="Consolas, monospace">UK</text><text x="54" y="261" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">public_id</text><text x="294" y="261" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">uuid</text><text x="26" y="280" font-size="9" fill="#a78bfa" font-weight="bold" font-family="Consolas, monospace">FK</text><text x="54" y="280" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">supplier_id</text><text x="294" y="280" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">bigint</text><text x="54" y="299" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">original_name</text><text x="294" y="299" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">varchar(255)</text><text x="54" y="318" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">content_type</text><text x="294" y="318" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">varchar(100)</text><text x="54" y="337" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">size_bytes</text><text x="294" y="337" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">bigint</text><text x="54" y="356" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">content_sha256</text><text x="294" y="356" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">varchar(64)</text><text x="54" y="375" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">outcome</text><text x="294" y="375" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">varchar(20)</text><text x="54" y="394" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">total_rows</text><text x="294" y="394" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">int</text><text x="54" y="413" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">accepted_rows</text><text x="294" y="413" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">int</text><text x="54" y="432" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">rejected_rows</text><text x="294" y="432" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">int</text><text x="54" y="451" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">storage_status</text><text x="294" y="451" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">varchar(20)</text><text x="54" y="470" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">storage_key</text><text x="294" y="470" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">varchar(500)</text><text x="54" y="489" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">storage_attempts</text><text x="294" y="489" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">int</text><text x="54" y="508" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">uploaded_at</text><text x="294" y="508" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">timestamptz</text><polyline points="24,518 296,518" fill="none" stroke="#94a3b8" stroke-width="0.6" stroke-linejoin="round"/><text x="26" y="535" font-size="9.5" fill="#94a3b8" font-family="Consolas, monospace">UQ (supplier_id, content_sha256)</text><text x="26" y="552" font-size="9.5" fill="#94a3b8" font-family="Consolas, monospace">CK outcome in ACCEPTED|PARTIAL|REJECTED</text><text x="26" y="569" font-size="9.5" fill="#94a3b8" font-family="Consolas, monospace">CK total = accepted + rejected</text><text x="26" y="586" font-size="9.5" fill="#94a3b8" font-family="Consolas, monospace">CK sha256 ~ ^[0-9a-f]{64}$</text><text x="26" y="603" font-size="9.5" fill="#94a3b8" font-family="Consolas, monospace">IX uploaded_at · storage_status (partial)</text><rect x="20" y="630" width="280" height="262" rx="6" fill="#0f172a" stroke="#38bdf8" stroke-width="1.6"/><rect x="20" y="630" width="280" height="28" rx="6" fill="#0369a1"/><rect x="20" y="652" width="280" height="6" fill="#0369a1"/><text x="160" y="649" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="middle">shipment_reject</text><text x="26" y="672" font-size="9" fill="#f59e0b" font-weight="bold" font-family="Consolas, monospace">PK</text><text x="54" y="672" font-size="11" fill="#e2e8f0" font-weight="bold" font-family="Consolas, monospace">id</text><text x="294" y="672" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">bigint identity</text><text x="26" y="691" font-size="9" fill="#a78bfa" font-weight="bold" font-family="Consolas, monospace">FK</text><text x="54" y="691" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">shipment_file_id</text><text x="294" y="691" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">bigint</text><text x="54" y="710" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">source_line_number</text><text x="294" y="710" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">int</text><text x="54" y="729" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">asn_number</text><text x="294" y="729" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">varchar(50)</text><text x="54" y="748" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">reason_code</text><text x="294" y="748" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">varchar(40)</text><text x="54" y="767" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">reason_message</text><text x="294" y="767" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">varchar(500)</text><text x="54" y="786" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">field_name</text><text x="294" y="786" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">varchar(50)</text><text x="54" y="805" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">original_value</text><text x="294" y="805" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">varchar(500)</text><text x="54" y="824" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">raw_line</text><text x="294" y="824" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">text</text><text x="54" y="843" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">created_at</text><text x="294" y="843" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">timestamptz</text><polyline points="24,853 296,853" fill="none" stroke="#94a3b8" stroke-width="0.6" stroke-linejoin="round"/><text x="26" y="870" font-size="9.5" fill="#94a3b8" font-family="Consolas, monospace">CK reason_code in 14 row codes</text><text x="26" y="887" font-size="9.5" fill="#94a3b8" font-family="Consolas, monospace">IX (file, line) · IX reason_code</text><rect x="330" y="20" width="280" height="260" rx="6" fill="#0f172a" stroke="#38bdf8" stroke-width="1.6"/><rect x="330" y="20" width="280" height="28" rx="6" fill="#0369a1"/><rect x="330" y="42" width="280" height="6" fill="#0369a1"/><text x="470" y="39" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="middle">purchase_order</text><text x="336" y="62" font-size="9" fill="#f59e0b" font-weight="bold" font-family="Consolas, monospace">PK</text><text x="364" y="62" font-size="11" fill="#e2e8f0" font-weight="bold" font-family="Consolas, monospace">id</text><text x="604" y="62" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">bigint identity</text><text x="336" y="81" font-size="9" fill="#22c55e" font-weight="bold" font-family="Consolas, monospace">UK</text><text x="364" y="81" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">po_number</text><text x="604" y="81" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">varchar(30)</text><text x="336" y="100" font-size="9" fill="#a78bfa" font-weight="bold" font-family="Consolas, monospace">FK</text><text x="364" y="100" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">supplier_id</text><text x="604" y="100" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">bigint</text><text x="364" y="119" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">status</text><text x="604" y="119" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">varchar(20)</text><text x="364" y="138" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">order_date</text><text x="604" y="138" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">date</text><text x="364" y="157" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">expected_date</text><text x="604" y="157" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">date</text><text x="364" y="176" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">version</text><text x="604" y="176" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">bigint</text><text x="364" y="195" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">created_at</text><text x="604" y="195" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">timestamptz</text><text x="364" y="214" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">updated_at</text><text x="604" y="214" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">timestamptz</text><polyline points="334,224 606,224" fill="none" stroke="#94a3b8" stroke-width="0.6" stroke-linejoin="round"/><text x="336" y="241" font-size="9.5" fill="#94a3b8" font-family="Consolas, monospace">CK status in OPEN|CLOSED|CANCELLED</text><text x="336" y="258" font-size="9.5" fill="#94a3b8" font-family="Consolas, monospace">CK expected_date ≥ order_date</text><text x="336" y="275" font-size="9.5" fill="#94a3b8" font-family="Consolas, monospace">IX supplier_id · IX status</text><rect x="330" y="330" width="280" height="317" rx="6" fill="#0f172a" stroke="#38bdf8" stroke-width="1.6"/><rect x="330" y="330" width="280" height="28" rx="6" fill="#0369a1"/><rect x="330" y="352" width="280" height="6" fill="#0369a1"/><text x="470" y="349" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="middle">shipment</text><text x="336" y="372" font-size="9" fill="#f59e0b" font-weight="bold" font-family="Consolas, monospace">PK</text><text x="364" y="372" font-size="11" fill="#e2e8f0" font-weight="bold" font-family="Consolas, monospace">id</text><text x="604" y="372" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">bigint identity</text><text x="336" y="391" font-size="9" fill="#a78bfa" font-weight="bold" font-family="Consolas, monospace">FK</text><text x="364" y="391" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">shipment_file_id</text><text x="604" y="391" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">bigint null</text><text x="336" y="410" font-size="9" fill="#a78bfa" font-weight="bold" font-family="Consolas, monospace">FK</text><text x="364" y="410" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">supplier_id</text><text x="604" y="410" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">bigint</text><text x="364" y="429" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">asn_number</text><text x="604" y="429" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">varchar(50)</text><text x="364" y="448" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">ship_date</text><text x="604" y="448" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">date</text><text x="364" y="467" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">expected_delivery_date</text><text x="604" y="467" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">date</text><text x="364" y="486" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">carrier</text><text x="604" y="486" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">varchar(50)</text><text x="364" y="505" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">tracking_number</text><text x="604" y="505" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">varchar(100)</text><text x="364" y="524" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">status</text><text x="604" y="524" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">varchar(20)</text><text x="364" y="543" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">version</text><text x="604" y="543" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">bigint</text><text x="364" y="562" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">created_at</text><text x="604" y="562" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">timestamptz</text><text x="364" y="581" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">updated_at</text><text x="604" y="581" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">timestamptz</text><polyline points="334,591 606,591" fill="none" stroke="#94a3b8" stroke-width="0.6" stroke-linejoin="round"/><text x="336" y="608" font-size="9.5" fill="#94a3b8" font-family="Consolas, monospace">UQ (supplier_id, asn_number)</text><text x="336" y="625" font-size="9.5" fill="#94a3b8" font-family="Consolas, monospace">CK status in IN_TRANSIT|LATE|PARTIAL|RECEIVED</text><text x="336" y="642" font-size="9.5" fill="#94a3b8" font-family="Consolas, monospace">IX (status, expected_delivery_date)</text><rect x="640" y="20" width="280" height="241" rx="6" fill="#0f172a" stroke="#38bdf8" stroke-width="1.6"/><rect x="640" y="20" width="280" height="28" rx="6" fill="#0369a1"/><rect x="640" y="42" width="280" height="6" fill="#0369a1"/><text x="780" y="39" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="middle">purchase_order_line</text><text x="646" y="62" font-size="9" fill="#f59e0b" font-weight="bold" font-family="Consolas, monospace">PK</text><text x="674" y="62" font-size="11" fill="#e2e8f0" font-weight="bold" font-family="Consolas, monospace">id</text><text x="914" y="62" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">bigint identity</text><text x="646" y="81" font-size="9" fill="#a78bfa" font-weight="bold" font-family="Consolas, monospace">FK</text><text x="674" y="81" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">purchase_order_id</text><text x="914" y="81" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">bigint</text><text x="674" y="100" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">line_number</text><text x="914" y="100" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">int</text><text x="646" y="119" font-size="9" fill="#a78bfa" font-weight="bold" font-family="Consolas, monospace">FK</text><text x="674" y="119" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">item_id</text><text x="914" y="119" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">bigint</text><text x="674" y="138" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">ordered_qty</text><text x="914" y="138" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">int</text><text x="674" y="157" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">shipped_qty</text><text x="914" y="157" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">int</text><text x="674" y="176" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">received_qty</text><text x="914" y="176" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">int</text><text x="674" y="195" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">version</text><text x="914" y="195" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">bigint</text><polyline points="644,205 916,205" fill="none" stroke="#94a3b8" stroke-width="0.6" stroke-linejoin="round"/><text x="646" y="222" font-size="9.5" fill="#94a3b8" font-family="Consolas, monospace">UQ (purchase_order_id, line_number)</text><text x="646" y="239" font-size="9.5" fill="#94a3b8" font-family="Consolas, monospace">CK ordered &gt; 0 · shipped/received ≥ 0</text><text x="646" y="256" font-size="9.5" fill="#94a3b8" font-family="Consolas, monospace">CK shipped_qty ≤ ordered_qty  (R14 net)</text><rect x="640" y="330" width="280" height="205" rx="6" fill="#0f172a" stroke="#38bdf8" stroke-width="1.6"/><rect x="640" y="330" width="280" height="28" rx="6" fill="#0369a1"/><rect x="640" y="352" width="280" height="6" fill="#0369a1"/><text x="780" y="349" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="middle">shipment_line</text><text x="646" y="372" font-size="9" fill="#f59e0b" font-weight="bold" font-family="Consolas, monospace">PK</text><text x="674" y="372" font-size="11" fill="#e2e8f0" font-weight="bold" font-family="Consolas, monospace">id</text><text x="914" y="372" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">bigint identity</text><text x="646" y="391" font-size="9" fill="#a78bfa" font-weight="bold" font-family="Consolas, monospace">FK</text><text x="674" y="391" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">shipment_id</text><text x="914" y="391" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">bigint</text><text x="646" y="410" font-size="9" fill="#a78bfa" font-weight="bold" font-family="Consolas, monospace">FK</text><text x="674" y="410" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">purchase_order_line_id</text><text x="914" y="410" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">bigint</text><text x="674" y="429" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">source_line_number</text><text x="914" y="429" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">int</text><text x="674" y="448" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">quantity</text><text x="914" y="448" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">int</text><text x="674" y="467" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">received_qty</text><text x="914" y="467" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">int</text><text x="674" y="486" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">version</text><text x="914" y="486" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">bigint</text><polyline points="644,496 916,496" fill="none" stroke="#94a3b8" stroke-width="0.6" stroke-linejoin="round"/><text x="646" y="513" font-size="9.5" fill="#94a3b8" font-family="Consolas, monospace">UQ (shipment_id, purchase_order_line_id)</text><text x="646" y="530" font-size="9.5" fill="#94a3b8" font-family="Consolas, monospace">CK quantity &gt; 0 · received ≥ 0</text><rect x="950" y="20" width="270" height="131" rx="6" fill="#0f172a" stroke="#38bdf8" stroke-width="1.6"/><rect x="950" y="20" width="270" height="28" rx="6" fill="#0369a1"/><rect x="950" y="42" width="270" height="6" fill="#0369a1"/><text x="1085" y="39" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="middle">item</text><text x="956" y="62" font-size="9" fill="#f59e0b" font-weight="bold" font-family="Consolas, monospace">PK</text><text x="984" y="62" font-size="11" fill="#e2e8f0" font-weight="bold" font-family="Consolas, monospace">id</text><text x="1214" y="62" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">bigint identity</text><text x="956" y="81" font-size="9" fill="#22c55e" font-weight="bold" font-family="Consolas, monospace">UK</text><text x="984" y="81" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">item_code</text><text x="1214" y="81" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">varchar(30)</text><text x="984" y="100" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">description</text><text x="1214" y="100" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">varchar(200)</text><text x="984" y="119" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">uom</text><text x="1214" y="119" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">varchar(10)</text><polyline points="954,129 1216,129" fill="none" stroke="#94a3b8" stroke-width="0.6" stroke-linejoin="round"/><text x="956" y="146" font-size="9.5" fill="#94a3b8" font-family="Consolas, monospace">uq_item_code</text><rect x="950" y="180" width="270" height="224" rx="6" fill="#0f172a" stroke="#2dd4bf" stroke-width="1.6" stroke-dasharray="6 4"/><rect x="950" y="180" width="270" height="28" rx="6" fill="#2dd4bf"/><rect x="950" y="202" width="270" height="6" fill="#2dd4bf"/><text x="1085" y="199" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="middle">v_po_line_quantities (view)</text><text x="984" y="222" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">po_number</text><text x="984" y="241" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">supplier_code</text><text x="984" y="260" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">po_status</text><text x="984" y="279" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">line_number</text><text x="984" y="298" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">item_code</text><text x="984" y="317" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">ordered_qty</text><text x="984" y="336" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">shipped_qty</text><text x="984" y="355" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">received_qty</text><text x="984" y="374" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">open_qty</text><text x="1214" y="374" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">ordered − shipped</text><text x="984" y="393" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">in_transit_qty</text><text x="1214" y="393" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">shipped − received</text><rect x="950" y="418" width="250" height="243" rx="6" fill="#0f172a" stroke="#38bdf8" stroke-width="1.6"/><rect x="950" y="418" width="250" height="28" rx="6" fill="#0369a1"/><rect x="950" y="440" width="250" height="6" fill="#0369a1"/><text x="1075" y="437" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="middle">supplier_api_key  (V3)</text><text x="956" y="460" font-size="9" fill="#f59e0b" font-weight="bold" font-family="Consolas, monospace">PK</text><text x="984" y="460" font-size="11" fill="#e2e8f0" font-weight="bold" font-family="Consolas, monospace">id</text><text x="1194" y="460" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">bigint identity</text><text x="956" y="479" font-size="9" fill="#a78bfa" font-weight="bold" font-family="Consolas, monospace">FK</text><text x="984" y="479" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">supplier_id</text><text x="1194" y="479" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">bigint</text><text x="984" y="498" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">key_prefix</text><text x="1194" y="498" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">varchar(16)</text><text x="956" y="517" font-size="9" fill="#22c55e" font-weight="bold" font-family="Consolas, monospace">UK</text><text x="984" y="517" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">key_sha256</text><text x="1194" y="517" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">varchar(64)</text><text x="984" y="536" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">active</text><text x="1194" y="536" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">boolean</text><text x="984" y="555" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">expires_at</text><text x="1194" y="555" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">timestamptz null</text><text x="984" y="574" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">last_used_at</text><text x="1194" y="574" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">timestamptz</text><text x="984" y="593" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">created_at</text><text x="1194" y="593" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">timestamptz</text><text x="984" y="612" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">revoked_at</text><text x="1194" y="612" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">timestamptz</text><polyline points="954,622 1196,622" fill="none" stroke="#94a3b8" stroke-width="0.6" stroke-linejoin="round"/><text x="956" y="639" font-size="9.5" fill="#94a3b8" font-family="Consolas, monospace">UQ uq_api_key_hash · CK sha256 hex</text><text x="956" y="656" font-size="9.5" fill="#94a3b8" font-family="Consolas, monospace">CK active OR revoked_at · IX supplier_id</text><text x="330" y="672" font-size="12" fill="#94a3b8" font-weight="bold">Milestone 2 tables (planned, not in V1)</text><rect x="330" y="685" width="280" height="186" rx="6" fill="#0f172a" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="6 4"/><rect x="330" y="685" width="280" height="28" rx="6" fill="#94a3b8"/><rect x="330" y="707" width="280" height="6" fill="#94a3b8"/><text x="470" y="704" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="middle">outbox_event</text><text x="336" y="727" font-size="9" fill="#f59e0b" font-weight="bold" font-family="Consolas, monospace">PK</text><text x="364" y="727" font-size="11" fill="#e2e8f0" font-weight="bold" font-family="Consolas, monospace">id</text><text x="604" y="727" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">bigint</text><text x="364" y="746" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">aggregate_type</text><text x="604" y="746" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">varchar</text><text x="364" y="765" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">aggregate_id</text><text x="604" y="765" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">bigint</text><text x="364" y="784" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">event_type</text><text x="604" y="784" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">varchar</text><text x="364" y="803" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">payload</text><text x="604" y="803" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">jsonb</text><text x="364" y="822" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">status</text><text x="604" y="822" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">varchar</text><text x="364" y="841" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">attempts</text><text x="604" y="841" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">int</text><text x="364" y="860" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">created_at</text><text x="604" y="860" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">timestamptz</text><rect x="640" y="685" width="280" height="167" rx="6" fill="#0f172a" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="6 4"/><rect x="640" y="685" width="280" height="28" rx="6" fill="#94a3b8"/><rect x="640" y="707" width="280" height="6" fill="#94a3b8"/><text x="780" y="704" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="middle">job_run_history</text><text x="646" y="727" font-size="9" fill="#f59e0b" font-weight="bold" font-family="Consolas, monospace">PK</text><text x="674" y="727" font-size="11" fill="#e2e8f0" font-weight="bold" font-family="Consolas, monospace">id</text><text x="914" y="727" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">bigint</text><text x="674" y="746" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">job_name</text><text x="914" y="746" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">varchar</text><text x="674" y="765" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">started_at</text><text x="914" y="765" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">timestamptz</text><text x="674" y="784" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">finished_at</text><text x="914" y="784" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">timestamptz</text><text x="674" y="803" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">status</text><text x="914" y="803" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">varchar</text><text x="674" y="822" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">rows_affected</text><text x="914" y="822" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">int</text><text x="674" y="841" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">error</text><text x="914" y="841" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">text</text><rect x="950" y="685" width="270" height="110" rx="6" fill="#0f172a" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="6 4"/><rect x="950" y="685" width="270" height="28" rx="6" fill="#94a3b8"/><rect x="950" y="707" width="270" height="6" fill="#94a3b8"/><text x="1085" y="704" font-size="13" fill="#ffffff" font-weight="bold" text-anchor="middle">shedlock</text><text x="956" y="727" font-size="9" fill="#f59e0b" font-weight="bold" font-family="Consolas, monospace">PK</text><text x="984" y="727" font-size="11" fill="#e2e8f0" font-weight="bold" font-family="Consolas, monospace">name</text><text x="1214" y="727" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">varchar(64)</text><text x="984" y="746" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">lock_until</text><text x="1214" y="746" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">timestamptz</text><text x="984" y="765" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">locked_at</text><text x="1214" y="765" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">timestamptz</text><text x="984" y="784" font-size="11" fill="#e2e8f0" font-family="Consolas, monospace">locked_by</text><text x="1214" y="784" font-size="10" fill="#94a3b8" font-family="Consolas, monospace" text-anchor="end">varchar(255)</text></svg><!--/DIAGRAM:er-diagram--></div>
+</section>
+
+<!-- 11b Constraints -->
+<section class="slide">
+  <h2>Integrity Constraints</h2>
+  <p class="sub">Integrity enforced in the database, not only in code</p>
+  <div class="card" style="margin-top:10px">
+  <table>
+    <tr><th>Constraint</th><th>Purpose</th></tr>
+    <tr><td><code>UNIQUE(supplier_id, content_sha256)</code></td><td>Duplicate-file detection / idempotency</td></tr>
+    <tr><td><code>UNIQUE(supplier_id, asn_number)</code></td><td>No duplicate ASN</td></tr>
+    <tr><td><code>CHECK(shipped_qty ≤ ordered_qty)</code></td><td>Safety net for over-shipping</td></tr>
+    <tr><td><code>CHECK(total = accepted + rejected)</code></td><td>Counts always add up</td></tr>
+    <tr><td><code>version</code> columns</td><td>Optimistic locking (409 in M2 arrival API)</td></tr>
+  </table>
+  </div>
+</section>
+
+<!-- 12 Seed data -->
+<section class="slide">
+  <h2>Seed Data (mock) · Flyway V2 + V4</h2>
+  <p class="sub">Loaded only for <code>local</code> / <code>test</code> profiles · 3 suppliers (SUP-003 inactive) · 6 items · 6 POs · test API keys <code>ssns_sup00{1,2,3}_local_test_key</code> + revoked <code>ssns_sup001_revoked_key</code> (stored as SHA-256)</p>
+  <div class="card" style="flex:1">
+  <table>
+    <tr><th>PO</th><th>Supplier</th><th>Status</th><th>Line → Item</th><th>Ordered</th><th>Shipped</th><th>Received</th><th>Open</th></tr>
+    <tr><td>PO-1001</td><td>SUP-001</td><td class="ok">OPEN</td><td>1 → ITM-1001</td><td>100</td><td>0</td><td>0</td><td><b>100</b></td></tr>
+    <tr><td></td><td></td><td></td><td>2 → ITM-1002</td><td>200</td><td>0</td><td>0</td><td><b>200</b></td></tr>
+    <tr><td></td><td></td><td></td><td>3 → ITM-1003</td><td>50</td><td>0</td><td>0</td><td><b>50</b></td></tr>
+    <tr><td>PO-1002</td><td>SUP-001</td><td class="ok">OPEN</td><td>1 → ITM-2001</td><td>40</td><td>30</td><td>0</td><td><b>10</b></td></tr>
+    <tr><td></td><td></td><td></td><td>2 → ITM-2002</td><td>20</td><td>0</td><td>0</td><td><b>20</b></td></tr>
+    <tr><td>PO-1003</td><td>SUP-001</td><td class="bad">CLOSED</td><td>1 → ITM-1001</td><td>10</td><td>10</td><td>10</td><td>0</td></tr>
+    <tr><td>PO-1004</td><td>SUP-001</td><td class="bad">CANCELLED</td><td>1 → ITM-3001</td><td>5</td><td>0</td><td>0</td><td>—</td></tr>
+    <tr><td>PO-2001</td><td>SUP-002</td><td class="ok">OPEN</td><td>1 → ITM-2001</td><td>60</td><td>0</td><td>0</td><td><b>60</b></td></tr>
+    <tr><td></td><td></td><td></td><td>2 → ITM-3001</td><td>25</td><td>0</td><td>0</td><td><b>25</b></td></tr>
+    <tr><td>PO-2002</td><td>SUP-002</td><td class="ok">OPEN</td><td>1 → ITM-1002</td><td>500</td><td>300</td><td>300</td><td><b>200</b></td></tr>
+  </table>
+  <p style="margin-top:10px;font-size:14px;color:var(--muted)">Plus shipment <code>ASN-OLD-001</code> (SUP-001, IN_TRANSIT, expected 2026-12-05, 30 × PO-1002/1). It is a LATE candidate for the M2 cron job.</p>
+  </div>
+</section>
+
+<!-- 13 Messy file summary -->
+<section class="slide">
+  <h2>Messy-File Integration Test</h2>
+  <p class="sub"><code>messy_sup001.csv</code> uploaded as SUP-001 · one row for each failure type + boundary cases</p>
+  <div class="big-stats">
+    <div class="stat"><div class="n">23</div><div class="l">Data rows (1 blank line skipped)</div></div>
+    <div class="stat"><div class="n ok">6</div><div class="l">Accepted</div></div>
+    <div class="stat"><div class="n bad">17</div><div class="l">Rejected</div></div>
+    <div class="stat"><div class="n" style="color:var(--accent)">3</div><div class="l">Shipments (A-001, A-002, A-006)</div></div>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h3>Reject breakdown (17)</h3>
+      <table>
+        <tr><td>QTY_EXCEEDS_OPEN</td><td>3</td></tr>
+        <tr><td>PO_NOT_OPEN</td><td>2</td></tr>
+        <tr><td>DUPLICATE_LINE · PO_NOT_FOUND · PO_LINE_NOT_FOUND · ITEM_NOT_ON_PO · PO_SUPPLIER_MISMATCH · REQUIRED_FIELD_MISSING · INVALID_FORMAT · INVALID_QUANTITY · HEADER_INCONSISTENT · SUPPLIER_MISMATCH · INVALID_DATE_RANGE · ASN_ALREADY_EXISTS</td><td>1 each (12)</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <h3>PO state after upload</h3>
+      <table>
+        <tr><th>PO line</th><th>Shipped before → after</th><th>Open after</th></tr>
+        <tr><td>PO-1001/1</td><td>0 → 100</td><td>0</td></tr>
+        <tr><td>PO-1001/2</td><td>0 → 200</td><td>0</td></tr>
+        <tr><td>PO-1001/3</td><td>0 → 50</td><td>0</td></tr>
+        <tr><td>PO-1002/1</td><td>30 → 38</td><td>2</td></tr>
+        <tr><td>PO-1002/2</td><td>0 → 20</td><td>0</td></tr>
+      </table>
+      <p style="margin-top:8px;font-size:14px">Re-upload ➜ <b>409 DUPLICATE_FILE</b>, DB unchanged.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 14 Messy file line by line -->
+<section class="slide">
+  <h2>Messy File: Expected Result per Line</h2>
+  <div class="card" style="flex:1">
+  <table>
+    <tr><th>Line</th><th>ASN</th><th>PO/line</th><th>Qty</th><th>Result</th><th>Reason</th><th>Why</th></tr>
+    <tr><td>2</td><td>A-001</td><td>1001/1</td><td>40</td><td class="ok">✔</td><td></td><td>open 100</td></tr>
+    <tr><td>3</td><td>A-001</td><td>1001/2</td><td>200</td><td class="ok">✔</td><td></td><td>exactly open (boundary)</td></tr>
+    <tr><td>4</td><td>A-001</td><td>1001/1</td><td>10</td><td class="bad">✘</td><td>DUPLICATE_LINE</td><td>same as line 2</td></tr>
+    <tr><td>5</td><td>A-001</td><td>1001/3</td><td>60</td><td class="bad">✘</td><td>QTY_EXCEEDS_OPEN</td><td>60 &gt; 50</td></tr>
+    <tr><td>6</td><td>A-001</td><td>9999/1</td><td>5</td><td class="bad">✘</td><td>PO_NOT_FOUND</td><td></td></tr>
+    <tr><td>7</td><td>A-001</td><td>1003/1</td><td>5</td><td class="bad">✘</td><td>PO_NOT_OPEN</td><td>CLOSED</td></tr>
+    <tr><td>8</td><td>A-001</td><td>1004/1</td><td>5</td><td class="bad">✘</td><td>PO_NOT_OPEN</td><td>CANCELLED</td></tr>
+    <tr><td>9</td><td>A-001</td><td>1001/4</td><td>5</td><td class="bad">✘</td><td>PO_LINE_NOT_FOUND</td><td></td></tr>
+    <tr><td>10</td><td>A-001</td><td>1001/3</td><td>5</td><td class="bad">✘</td><td>ITEM_NOT_ON_PO</td><td>ITM-2002 ≠ ITM-1003</td></tr>
+    <tr><td>11</td><td>A-001</td><td>2001/1</td><td>5</td><td class="bad">✘</td><td>PO_SUPPLIER_MISMATCH</td><td>owned by SUP-002</td></tr>
+    <tr><td>12</td><td>A-001</td><td>1001/3</td><td>—</td><td class="bad">✘</td><td>REQUIRED_FIELD_MISSING</td><td>blank qty</td></tr>
+    <tr><td>13</td><td>A-001</td><td>1001/3</td><td>abc</td><td class="bad">✘</td><td>INVALID_FORMAT</td><td></td></tr>
+    <tr><td>14</td><td>A-001</td><td>1001/3</td><td>0</td><td class="bad">✘</td><td>INVALID_QUANTITY</td><td></td></tr>
+    <tr><td>15</td><td>A-002</td><td>1002/1</td><td>8</td><td class="ok">✔</td><td></td><td>open 10</td></tr>
+    <tr><td>16</td><td>A-002</td><td>1002/2</td><td>20</td><td class="ok">✔</td><td></td><td>exactly open</td></tr>
+    <tr><td>17</td><td>A-003</td><td>1002/1</td><td>5</td><td class="bad">✘</td><td>QTY_EXCEEDS_OPEN</td><td>8+5 &gt; 10 (cross-row)</td></tr>
+    <tr><td>18</td><td>A-002</td><td>1001/3</td><td>10</td><td class="bad">✘</td><td>HEADER_INCONSISTENT</td><td>date ≠ reference</td></tr>
+    <tr><td>19</td><td>A-004</td><td>2001/1</td><td>5</td><td class="bad">✘</td><td>SUPPLIER_MISMATCH</td><td>SUP-002 in SUP-001 file</td></tr>
+    <tr><td>20</td><td>A-005</td><td>1001/3</td><td>10</td><td class="bad">✘</td><td>INVALID_DATE_RANGE</td><td>expected &lt; ship</td></tr>
+    <tr><td>21</td><td>OLD-001</td><td>1001/3</td><td>10</td><td class="bad">✘</td><td>ASN_ALREADY_EXISTS</td><td>seeded ASN</td></tr>
+    <tr><td>22</td><td>A-006</td><td>1001/3</td><td>50</td><td class="ok">✔</td><td></td><td>rejects didn't use qty</td></tr>
+    <tr><td>23</td><td>A-006</td><td>1001/1</td><td>61</td><td class="bad">✘</td><td>QTY_EXCEEDS_OPEN</td><td>40+61 &gt; 100</td></tr>
+    <tr><td>24</td><td colspan="6" style="color:var(--muted)">blank line, skipped and not counted</td></tr>
+    <tr><td>25</td><td>A-006</td><td>1001/1</td><td>60</td><td class="ok">✔</td><td></td><td>40+60 = 100</td></tr>
+  </table>
+  </div>
+</section>
+
+<!-- 15 API -->
+<section class="slide">
+  <h2>API Contract</h2>
+  <p class="sub">Documented in Swagger UI (<code>/swagger-ui.html</code>) · errors in RFC 7807 Problem Details</p>
+  <div class="grid2">
+    <div class="card">
+      <h3>Endpoints (M1) <span class="ok">— implemented</span></h3>
+      <ul>
+        <li><code>POST /api/v1/shipment-notices</code> uploads a file (multipart)</li>
+        <li><code>GET /api/v1/shipment-notices/{fileId}</code> returns the summary</li>
+        <li><code>GET …/{fileId}/rejects?page=0&amp;size=50</code> returns paged rejects</li>
+        <li>All three require <code>X-API-Key</code>; admin endpoints on the next slide</li>
+      </ul>
+<pre>201 Created
+{
+  "fileId": "8f1c2c3e-...",
+  "outcome": "PARTIALLY_ACCEPTED",
+  "totalRows": 23,
+  "acceptedRows": 6,
+  "rejectedRows": 17,
+  "shipments": [{"asnNumber":"ASN-A-001","lines":2}, ...],
+  "rejectsUrl": "/api/v1/shipment-notices/8f1c.../rejects"
+}</pre>
+    </div>
+    <div class="card">
+      <h3>Swagger examples per validation outcome</h3>
+      <p style="font-size:14px">Every response code on every endpoint carries one <code>@ExampleObject</code> per real validation outcome — not just one generic sample.</p>
+<pre>409 Conflict
+Content-Type: application/problem+json
+{
+  "type": "https://ssns.example/errors/duplicate-file",
+  "title": "Duplicate file",
+  "status": 409,
+  "detail": "This file was already processed
+             for supplier SUP-001.",
+  "code": "DUPLICATE_FILE",
+  "existingFileId": "8f1c2c3e-...",
+  "traceId": "4bf92f3577b34da6"
+}</pre>
+      <p class="note" style="margin-top:8px">⚠ Spring's own type-mismatch errors (bad UUID <code>fileId</code>, non-numeric <code>page</code>) return <code>type: about:blank</code> with no <code>code</code>/<code>traceId</code> — documented as-is, a pre-existing inconsistency.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 15b Authentication & onboarding -->
+<section class="slide">
+  <h2>Authentication &amp; Supplier Onboarding</h2>
+  <p class="sub">Per-supplier API keys replace the mock supplier header · keys stored only as SHA-256 · Swagger "Authorize" button for both keys</p>
+  <div class="grid2">
+    <div class="card">
+      <h3>Who calls, with what</h3>
+      <table>
+        <tr><th>Caller</th><th>Header</th><th>Failure</th></tr>
+        <tr><td>Supplier system</td><td><code>X-API-Key</code></td><td>401 <code>API_KEY_INVALID</code> (missing / unknown / revoked / expired) · 403 <code>SUPPLIER_INACTIVE</code></td></tr>
+        <tr><td>Admin / onboarding</td><td><code>X-Admin-Key</code></td><td>401 <code>ADMIN_UNAUTHORIZED</code> (checked before body validation; blank config = admin API off)</td></tr>
+      </table>
+      <ul style="margin-top:10px">
+        <li>Key = <code>ssns_</code> + base64url(32 random bytes), shown <b>once</b>, never stored</li>
+        <li>Table <code>supplier_api_key</code>: <code>key_sha256</code> (unique), <code>key_prefix</code>, <code>active</code>, <code>expires_at</code>, <code>last_used_at</code>, <code>revoked_at</code></li>
+        <li>One generic 401 so keys cannot be probed</li>
+        <li>Admin key hash from Secrets Manager <code>ssns/&lt;env&gt;/admin</code></li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Admin API <code>/api/v1/admin/suppliers</code> <span class="ok">— implemented</span></h3>
+      <table>
+        <tr><th>Call</th><th>Result</th></tr>
+        <tr><td><code>POST /</code> <code>{supplierCode, name}</code></td><td>201 · 400 · 409 <code>SUPPLIER_ALREADY_EXISTS</code></td></tr>
+        <tr><td><code>GET /</code> · <code>GET /{code}</code></td><td>200 · 404 <code>SUPPLIER_NOT_FOUND</code></td></tr>
+        <tr><td><code>PATCH /{code}</code> <code>{active}</code></td><td>200 (inactive ➜ uploads get 403)</td></tr>
+        <tr><td><code>POST /{code}/api-keys</code> <code>{expiresAt?}</code></td><td>201 with plain <code>apiKey</code> (once)</td></tr>
+        <tr><td><code>GET /{code}/api-keys</code></td><td>200 metadata only</td></tr>
+        <tr><td><code>DELETE /{code}/api-keys/{id}</code></td><td>200 revoked (idempotent) · 404 <code>API_KEY_NOT_FOUND</code></td></tr>
+      </table>
+      <p class="note">Rotation: issue a new key ➜ switch the client ➜ revoke the old key. Several active keys per supplier, so no downtime.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 16 Config & secrets -->
+<section class="slide">
+  <h2>Configuration &amp; Secrets</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3>Validated config: fails at startup</h3>
+<pre>@Validated
+@ConfigurationProperties("ssns.upload")
+public record UploadProperties(
+    @NotNull DataSize maxFileSize,
+    @Min(1) @Max(100_000) int maxRows,
+    @NotEmpty List&lt;String&gt; allowedExtensions,
+    @NotEmpty List&lt;String&gt; allowedContentTypes,
+    @NotEmpty List&lt;String&gt; requiredColumns) {}</pre>
+      <p style="font-size:14px;margin-top:8px">Proven by <code>ConfigValidationTest</code> (<code>ApplicationContextRunner</code>, 5 green tests). <span class="ok">Implemented.</span></p>
+    </div>
+    <div class="card">
+      <h3>Secrets handling</h3>
+      <table>
+        <tr><th>Env</th><th>Source</th></tr>
+        <tr><td>Local</td><td><code>.env</code> (git-ignored) + committed <code>.env.example</code> with dummy values, loaded via <code>docker-compose.yml</code></td></tr>
+        <tr><td>Dev / Prod</td><td>AWS Secrets Manager <code>ssns/&lt;env&gt;/db</code> and <code>ssns/&lt;env&gt;/admin</code> (admin key SHA-256) via IAM role</td></tr>
+        <tr><td>Demo</td><td>LocalStack Secrets Manager</td></tr>
+        <tr><td>Tests</td><td>zonky embedded Postgres, throwaway credentials</td></tr>
+      </table>
+      <ul style="margin-top:10px">
+        <li>YAML has only <code>${ENV}</code> placeholders</li>
+        <li>Secrets never logged; <code>env</code> / <code>configprops</code> endpoints not exposed</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 16b Deployment -->
+<section class="slide">
+  <h2>Deployment View</h2>
+  <p class="sub">Profiles: local (.env) · test (zonky embedded Postgres) · aws (Secrets Manager)</p>
+  <div class="diagram"><!--DIAGRAM:deployment--><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 500" style="width:100%;height:100%" preserveAspectRatio="xMidYMid meet" font-family="Segoe UI, Arial, sans-serif"><rect x="20" y="20" width="390" height="465" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="1.4"/><text x="215" y="48" font-size="14" fill="#38bdf8" font-weight="bold" text-anchor="middle">Local  (profile: local)</text><rect x="40" y="68" width="350" height="66" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="215" y="98.4" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">Developer machine</text><text x="215" y="113.4" font-size="11" fill="#94a3b8" text-anchor="middle">IntelliJ / mvn spring-boot:run · port 8080</text><polyline points="215,134 215,142.8" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="215,150 211.3,141.8 218.7,141.8" fill="#38bdf8"/><rect x="40" y="150" width="350" height="66" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="215" y="172.9" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">.env  (from .env.example)</text><text x="215" y="187.9" font-size="11" fill="#94a3b8" text-anchor="middle">SSNS_DB_URL · SSNS_DB_USERNAME · SSNS_DB_PASSWORD</text><text x="215" y="202.9" font-size="11" fill="#94a3b8" text-anchor="middle">SSNS_ADMIN_API_KEY_SHA256 (hash only)</text><polyline points="215,216 215,224.8" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="215,232 211.3,223.8 218.7,223.8" fill="#38bdf8"/><rect x="40" y="232" width="350" height="66" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="215" y="262.4" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">docker-compose</text><text x="215" y="277.4" font-size="11" fill="#94a3b8" text-anchor="middle">postgres:16 container + named volume</text><polyline points="215,298 215,306.8" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="215,314 211.3,305.8 218.7,305.8" fill="#38bdf8"/><rect x="40" y="324" width="350" height="46" fill="#123a3a"/><ellipse cx="215" cy="370" rx="175" ry="10" fill="#123a3a" stroke="#2dd4bf" stroke-width="2"/><rect x="41" y="324" width="348" height="46" fill="#123a3a"/><polyline points="40,324 40,370" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linejoin="round"/><polyline points="390,324 390,370" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linejoin="round"/><ellipse cx="215" cy="324" rx="175" ry="10" fill="#123a3a" stroke="#2dd4bf" stroke-width="2"/><text x="215" y="353" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">PostgreSQL 16</text><text x="215" y="371" font-size="10.5" fill="#94a3b8" text-anchor="middle">Flyway V1 + V3 schema · V2 + V4 mock seed</text><polyline points="215,380 215,388.8" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="215,396 211.3,387.8 218.7,387.8" fill="#38bdf8"/><rect x="40" y="396" width="350" height="66" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="215" y="426.4" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">Swagger UI / Actuator</text><text x="215" y="441.4" font-size="11" fill="#94a3b8" text-anchor="middle">/swagger-ui.html · /actuator/*</text><rect x="425" y="20" width="390" height="465" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="1.4"/><text x="620" y="48" font-size="14" fill="#38bdf8" font-weight="bold" text-anchor="middle">Test  (profile: test)</text><rect x="445" y="68" width="350" height="66" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="620" y="98.4" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">mvn verify</text><text x="620" y="113.4" font-size="11" fill="#94a3b8" text-anchor="middle">JUnit 5 · AssertJ · MockMvc</text><polyline points="620,134 620,142.8" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="620,150 616.3,141.8 623.7,141.8" fill="#38bdf8"/><rect x="445" y="150" width="350" height="66" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="620" y="180.4" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">zonky embedded PostgreSQL</text><text x="620" y="195.4" font-size="11" fill="#94a3b8" text-anchor="middle">real Postgres binary, no Docker needed</text><polyline points="620,216 620,224.8" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="620,232 616.3,223.8 623.7,223.8" fill="#38bdf8"/><rect x="445" y="242" width="350" height="46" fill="#123a3a"/><ellipse cx="620" cy="288" rx="175" ry="10" fill="#123a3a" stroke="#2dd4bf" stroke-width="2"/><rect x="446" y="242" width="348" height="46" fill="#123a3a"/><polyline points="445,242 445,288" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linejoin="round"/><polyline points="795,242 795,288" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linejoin="round"/><ellipse cx="620" cy="242" rx="175" ry="10" fill="#123a3a" stroke="#2dd4bf" stroke-width="2"/><text x="620" y="271" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">Flyway V1–V4 (incl. seed + test keys)</text><text x="620" y="289" font-size="10.5" fill="#94a3b8" text-anchor="middle">same migrations as production</text><polyline points="620,298 620,306.8" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="620,314 616.3,305.8 623.7,305.8" fill="#38bdf8"/><rect x="445" y="314" width="350" height="66" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="620" y="344.4" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">Unit + integration tests</text><text x="620" y="359.4" font-size="11" fill="#94a3b8" text-anchor="middle">SupplierOnboardingIT · ConcurrentUploadIT · OpenApiDocIT</text><rect x="445" y="396" width="350" height="66" rx="8" fill="#1e293b" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 4"/><text x="620" y="426.4" font-size="14" fill="#94a3b8" font-weight="bold" text-anchor="middle">Testcontainers (alternative)</text><text x="620" y="441.4" font-size="11" fill="#94a3b8" text-anchor="middle">where Docker is available</text><rect x="830" y="20" width="390" height="465" rx="12" fill="#1e293b" stroke="#38bdf8" stroke-width="1.4"/><text x="1025" y="48" font-size="14" fill="#38bdf8" font-weight="bold" text-anchor="middle">AWS  (profiles: dev / prod)</text><rect x="850" y="68" width="350" height="66" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="1025" y="98.4" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">Compute (TBD)</text><text x="1025" y="113.4" font-size="11" fill="#94a3b8" text-anchor="middle">ECS Fargate / EKS / EC2 · SSNS_ENV=dev|prod</text><polyline points="1025,134 1025,142.8" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="1025,150 1021.3,141.8 1028.7,141.8" fill="#38bdf8"/><rect x="850" y="150" width="350" height="66" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="1025" y="172.9" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">AWS Secrets Manager</text><text x="1025" y="187.9" font-size="11" fill="#94a3b8" text-anchor="middle">ssns/&lt;env&gt;/db → spring.datasource.*</text><text x="1025" y="202.9" font-size="11" fill="#94a3b8" text-anchor="middle">ssns/&lt;env&gt;/admin → ssns.admin.api-key-sha256</text><polyline points="1025,216 1025,224.8" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="1025,232 1021.3,223.8 1028.7,223.8" fill="#38bdf8"/><rect x="850" y="242" width="350" height="46" fill="#123a3a"/><ellipse cx="1025" cy="288" rx="175" ry="10" fill="#123a3a" stroke="#2dd4bf" stroke-width="2"/><rect x="851" y="242" width="348" height="46" fill="#123a3a"/><polyline points="850,242 850,288" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linejoin="round"/><polyline points="1200,242 1200,288" fill="none" stroke="#2dd4bf" stroke-width="2" stroke-linejoin="round"/><ellipse cx="1025" cy="242" rx="175" ry="10" fill="#123a3a" stroke="#2dd4bf" stroke-width="2"/><text x="1025" y="271" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">Amazon RDS PostgreSQL</text><text x="1025" y="289" font-size="10.5" fill="#94a3b8" text-anchor="middle">Flyway V1 + V3 only (no seed)</text><polyline points="1025,298 1025,306.8" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="1025,314 1021.3,305.8 1028.7,305.8" fill="#38bdf8"/><rect x="850" y="314" width="350" height="66" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="1025" y="344.4" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">Monitoring</text><text x="1025" y="359.4" font-size="11" fill="#94a3b8" text-anchor="middle">Prometheus scrape / CloudWatch</text><rect x="850" y="396" width="350" height="66" rx="8" fill="#1e293b" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 4"/><text x="1025" y="426.4" font-size="14" fill="#94a3b8" font-weight="bold" text-anchor="middle">M2: S3 audit · SQS events</text><text x="1025" y="441.4" font-size="11" fill="#94a3b8" text-anchor="middle">outbox publisher · ShedLock jobs</text></svg><!--/DIAGRAM:deployment--></div>
+</section>
+
+<!-- 17 Testing & observability -->
+<section class="slide">
+  <h2>Test Plan &amp; Observability</h2>
+  <div class="grid2">
+    <div class="card">
+      <table>
+        <tr><th>Level</th><th>What</th></tr>
+        <tr><td>Unit</td><td>Each rule R1–R14: pass, fail, boundary (qty = open, open+1)</td></tr>
+        <tr><td>Unit</td><td>FileValidator: every file-level code</td></tr>
+        <tr><td>Unit</td><td>CsvParser: BOM, quotes, blank lines, column order</td></tr>
+        <tr><td>Unit</td><td>Invalid config stops the app at startup</td></tr>
+        <tr><td>IT</td><td><b>MessyFileIT</b>: 23 / 6 / 17, reasons, PO state</td></tr>
+        <tr><td>IT</td><td>CleanFileIT, ConcurrentUploadIT (no over-shipping)</td></tr>
+        <tr><td>IT</td><td><b>OpenApiDocIT</b>: asserts every endpoint's Swagger response carries its validation examples</td></tr>
+      </table>
+      <p style="font-size:13px;color:var(--ok);margin-top:6px">✓ All suites green as of latest build (zonky embedded Postgres, no Docker needed)</p>
+    </div>
+    <div class="card">
+      <h3>Metrics (Micrometer)</h3>
+      <ul>
+        <li><code>ssns.upload.files{outcome}</code></li>
+        <li><code>ssns.upload.rows{result}</code></li>
+        <li><code>ssns.reject.reasons{code}</code></li>
+        <li><code>ssns.upload.duration</code> timer</li>
+      </ul>
+      <h3>Logging</h3>
+      <ul>
+        <li>Structured logs with <code>fileId</code>, <code>supplierCode</code>, <code>traceId</code></li>
+        <li>No raw row content at INFO level</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- 18 State machine -->
+<section class="slide">
+  <h2>Shipment Lifecycle <span class="tag t-m2">M2</span></h2>
+  <p class="sub">Designed now so the schema supports it</p>
+  <div class="diagram"><!--DIAGRAM:state-machine--><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 390" style="width:100%;height:100%" preserveAspectRatio="xMidYMid meet" font-family="Segoe UI, Arial, sans-serif"><ellipse cx="28" cy="192" rx="9" ry="9" fill="#e2e8f0"/><polyline points="37,192 52.8,192" fill="none" stroke="#e2e8f0" stroke-width="1.8" stroke-linejoin="round"/><polygon points="60,192 51.8,195.7 51.8,188.3" fill="#e2e8f0"/><rect x="60" y="160" width="180" height="64" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="150" y="189.4" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">IN_TRANSIT</text><text x="150" y="204.4" font-size="11" fill="#94a3b8" text-anchor="middle">created by M1 upload</text><rect x="410" y="40" width="200" height="64" rx="8" fill="#273449" stroke="#ef4444" stroke-width="2"/><text x="510" y="69.4" font-size="14" fill="#ef4444" font-weight="bold" text-anchor="middle">LATE</text><text x="510" y="84.4" font-size="11" fill="#94a3b8" text-anchor="middle">past expected delivery</text><rect x="410" y="270" width="200" height="64" rx="8" fill="#273449" stroke="#38bdf8" stroke-width="2"/><text x="510" y="299.4" font-size="14" fill="#e2e8f0" font-weight="bold" text-anchor="middle">PARTIALLY_RECEIVED</text><text x="510" y="314.4" font-size="11" fill="#94a3b8" text-anchor="middle">some qty received</text><rect x="780" y="160" width="180" height="64" rx="8" fill="#273449" stroke="#22c55e" stroke-width="2"/><text x="870" y="189.4" font-size="14" fill="#22c55e" font-weight="bold" text-anchor="middle">RECEIVED</text><text x="870" y="204.4" font-size="11" fill="#94a3b8" text-anchor="middle">all qty received</text><ellipse cx="990" cy="192" rx="11" ry="11" fill="none" stroke="#e2e8f0" stroke-width="1.6"/><ellipse cx="990" cy="192" rx="6" ry="6" fill="#e2e8f0"/><polyline points="960,192 971.8,192" fill="none" stroke="#e2e8f0" stroke-width="1.8" stroke-linejoin="round"/><polygon points="979,192 970.8,195.7 970.8,188.3" fill="#e2e8f0"/><polyline points="240,172 320,72 402.8,72" fill="none" stroke="#ef4444" stroke-width="1.8" stroke-linejoin="round"/><polygon points="410,72 401.8,75.7 401.8,68.3" fill="#ef4444"/><rect x="226.0" y="84.5" width="148.0" height="31" rx="3" fill="#0f172a"/><text x="300" y="97" font-size="10.5" fill="#ef4444" text-anchor="middle">now &gt; expected_delivery_date</text><text x="300" y="110.5" font-size="10.5" fill="#ef4444" text-anchor="middle">(scheduled job + ShedLock)</text><polyline points="240,212 320,302 402.8,302" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="410,302 401.8,305.7 401.8,298.3" fill="#38bdf8"/><rect x="254.1" y="266.3" width="71.8" height="17.5" rx="3" fill="#0f172a"/><text x="290" y="278.8" font-size="10.5" fill="#94a3b8" text-anchor="middle">partial receipt</text><polyline points="510,104 510,262.8" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round"/><polygon points="510,270 506.3,261.8 513.7,261.8" fill="#38bdf8"/><rect x="474.1" y="141.3" width="71.8" height="17.5" rx="3" fill="#0f172a"/><text x="510" y="153.8" font-size="10.5" fill="#94a3b8" text-anchor="middle">partial receipt</text><polyline points="610,72 700,72 775.5,166.4" fill="none" stroke="#22c55e" stroke-width="1.8" stroke-linejoin="round"/><polygon points="780,172 772.0,167.9 777.7,163.3" fill="#22c55e"/><rect x="661.5" y="91.3" width="56.9" height="17.5" rx="3" fill="#0f172a"/><text x="690" y="103.8" font-size="10.5" fill="#22c55e" text-anchor="middle">full receipt</text><polyline points="610,302 700,302 775.2,217.4" fill="none" stroke="#22c55e" stroke-width="1.8" stroke-linejoin="round"/><polygon points="780,212 777.3,220.6 771.8,215.7" fill="#22c55e"/><rect x="658.0" y="261.3" width="114.0" height="17.5" rx="3" fill="#0f172a"/><text x="715" y="273.8" font-size="10.5" fill="#22c55e" text-anchor="middle">remaining qty received</text><polyline points="240,192 772.8,192" fill="none" stroke="#22c55e" stroke-width="1.8" stroke-linejoin="round"/><polygon points="780,192 771.8,195.7 771.8,188.3" fill="#22c55e"/><rect x="351.5" y="183.3" width="56.9" height="17.5" rx="3" fill="#0f172a"/><text x="380" y="195.8" font-size="10.5" fill="#22c55e" text-anchor="middle">full receipt</text><text x="510" y="375" font-size="11.5" fill="#94a3b8" text-anchor="middle">Milestone 1 stores every new shipment as IN_TRANSIT; transitions arrive with M2 receipts and the LATE job.</text></svg><!--/DIAGRAM:state-machine--></div>
+  <div class="grid3" style="margin-top:10px">
+    <div class="card"><h3>Cron + ShedLock</h3><p>Marks LATE, retries S3/outbox, purges old data. One run at a time; each run recorded in <code>job_run_history</code>.</p></div>
+    <div class="card"><h3>Outbox → SQS</h3><p>ACCEPTED / LATE / RECEIVED events with retry, back-off and a DLQ.</p></div>
+    <div class="card"><h3>Arrival API</h3><p>Full / short / over deliveries; PO closes when fully received; 409 via <code>version</code>.</p></div>
+  </div>
+</section>
+
+<!-- 19 Risks -->
+<section class="slide">
+  <h2>Risks &amp; Open Questions</h2>
+  <p class="sub">Assumptions are stated openly and checked with the team</p>
+  <div class="card">
+  <table>
+    <tr><th>#</th><th>Question</th><th>Current assumption</th></tr>
+    <tr><td>1</td><td>Partial vs all-or-nothing acceptance</td><td>Partial at row level</td></tr>
+    <tr><td>2</td><td>One vs many reasons per row</td><td>One (first failing rule)</td></tr>
+    <tr><td>3</td><td>Open qty definition</td><td>ordered − shipped</td></tr>
+    <tr><td>4</td><td>Supplier authentication</td><td>Per-supplier <code>X-API-Key</code> (SHA-256 stored) + admin onboarding API (<code>X-Admin-Key</code>)</td></tr>
+    <tr><td>5</td><td>Persist file-level rejected files?</td><td>No (logged only)</td></tr>
+    <tr><td>6</td><td>Time zone for dates</td><td>Asia/Kolkata, injected <code>Clock</code></td></tr>
+    <tr><td>7</td><td>Sync vs async upload</td><td>Synchronous (fine for 10k rows)</td></tr>
+  </table>
+  </div>
+  <div class="note">⚠ If any of these change, the expected messy-file counts (23 / 6 / 17) must be recalculated.</div>
+</section>
+
+<!-- 20 Checklist -->
+<section class="slide">
+  <h2>Milestone 1 Delivery: 21 Dec 2026</h2>
+  <div class="grid2">
+    <div class="card">
+      <ul class="check">
+        <li class="done">Design note reviewed</li>
+        <li class="done">Flyway V1 schema + V2 seed on local Postgres</li>
+        <li class="done"><code>@Validated</code> config, <code>.env.example</code>, docker-compose</li>
+        <li class="done">Upload endpoint + all file-level checks</li>
+        <li class="done">Rules R1–R14 + reject persistence</li>
+        <li class="done">Unit tests green</li>
+        <li class="done">MessyFileIT: 23 / 6 / 17 confirmed</li>
+        <li class="done">Swagger UI + ProblemDetail errors, examples for every validation outcome</li>
+        <li class="done">Review: per-supplier API keys + admin supplier onboarding API</li>
+        <li>Secrets Manager (LocalStack) wiring</li>
+        <li>Honest progress report</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Suggested timeline</h3>
+      <table>
+        <tr><th>Date</th><th>Work</th></tr>
+        <tr><td>11–12 Dec</td><td>Confirm questions, design sign-off, project setup</td></tr>
+        <tr><td>13–14 Dec</td><td>Schema, seed, config, secrets</td></tr>
+        <tr><td>15–16 Dec</td><td>Upload endpoint, file checks · <b>check-in</b></td></tr>
+        <tr><td>17–18 Dec</td><td>Rules R1–R14, reject handling</td></tr>
+        <tr><td>19–20 Dec</td><td>Unit tests, MessyFileIT, fixes</td></tr>
+        <tr><td>21 Dec</td><td>Progress report, demo</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- 21 Q&A -->
+<section class="slide title-slide" style="align-items:center;text-align:center">
+  <h1>Thank you</h1>
+  <p class="sub" style="font-size:22px;margin-top:14px">Questions &amp; feedback</p>
+</section>
+
+<div class="footer">
+  <span>SSNS · System Design</span>
+  <span>
+    <button onclick="go(-1)">◀ Prev</button>
+    <span id="counter" style="margin:0 12px"></span>
+    <button onclick="go(1)">Next ▶</button>
+  </span>
+  <span>← → / Space · F fullscreen · P print</span>
+</div>
+
+<script>
+  const slides = document.querySelectorAll('.slide');
+  let i = Math.max(0, Math.min(slides.length - 1, (parseInt(location.hash.slice(1)) || 1) - 1));
+  function show(){
+    slides.forEach((s, k) => s.classList.toggle('active', k === i));
+    document.getElementById('counter').textContent = (i + 1) + ' / ' + slides.length;
+    document.getElementById('progress').style.width = ((i + 1) / slides.length * 100) + '%';
+    history.replaceState(null, '', '#' + (i + 1));
+  }
+  function go(d){ i = Math.max(0, Math.min(slides.length - 1, i + d)); show(); }
+  document.addEventListener('keydown', e => {
+    if (['ArrowRight','PageDown',' '].includes(e.key)) { e.preventDefault(); go(1); }
+    else if (['ArrowLeft','PageUp'].includes(e.key)) go(-1);
+    else if (e.key === 'Home') { i = 0; show(); }
+    else if (e.key === 'End') { i = slides.length - 1; show(); }
+    else if (e.key.toLowerCase() === 'f') { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }
+    else if (e.key.toLowerCase() === 'p') window.print();
+  });
+  show();
+</script>
+</body>
+</html>
